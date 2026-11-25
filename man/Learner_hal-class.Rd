@@ -81,6 +81,11 @@ If \code{max_degree >= 2}, the learner additionally includes interaction bases s
 \item{\code{cross_validation}}{If \code{TRUE}, selects the penalty level using \code{glmnet::cv.glmnet}.}
 \item{\code{maxit_prefit}}{Optional \code{maxit} value used for the initial HAL
 backend fit. Leave as \code{NA} to use the backend default.}
+\item{\code{penalize_node_main_effects}}{Whether the node main-effect basis
+columns receive the same L1 penalty as all other HAL basis columns.
+The default preserves the original HAL behavior. Set this to \code{TRUE}
+when comparing against a backend, such as PICASSO, that cannot exempt
+individual columns from penalization.}
 \item{\code{fit_arguments}}{Additional arguments forwarded to the \code{glmnet} backend
 (e.g. \code{nfolds}).}
 }
@@ -97,6 +102,8 @@ backend fit. Leave as \code{NA} to use the backend default.}
 \item{\code{lambda_opt} (\code{numeric})}{Selected penalty level when using cross-validation.}
 \item{\code{maxit_prefit} (\code{numeric})}{Optional \code{maxit} value used for the initial
 HAL backend fit.}
+\item{\code{penalize_node_main_effects} (\code{logical})}{Whether node main effects
+are penalized.}
 \item{\code{fit_arguments} (\code{list})}{Extra backend arguments forwarded to \code{glmnet}.}
 }
 }

@@ -759,6 +759,11 @@ Learner_glmnet <- setRefClass(
 #'   \item{`cross_validation`}{If `TRUE`, selects the penalty level using `glmnet::cv.glmnet`.}
 #'   \item{`maxit_prefit`}{Optional `maxit` value used for the initial HAL
 #'     backend fit. Leave as `NA` to use the backend default.}
+#'   \item{`penalize_node_main_effects`}{Whether the node main-effect basis
+#'     columns receive the same L1 penalty as all other HAL basis columns.
+#'     The default preserves the original HAL behavior. Set this to `TRUE`
+#'     when comparing against a backend, such as PICASSO, that cannot exempt
+#'     individual columns from penalization.}
 #'   \item{`fit_arguments`}{Additional arguments forwarded to the `glmnet` backend
 #'     (e.g. `nfolds`).}
 #' }
@@ -773,6 +778,8 @@ Learner_glmnet <- setRefClass(
 #'   \item{`lambda_opt` (`numeric`)}{Selected penalty level when using cross-validation.}
 #'   \item{`maxit_prefit` (`numeric`)}{Optional `maxit` value used for the initial
 #'     HAL backend fit.}
+#'   \item{`penalize_node_main_effects` (`logical`)}{Whether node main effects
+#'     are penalized.}
 #'   \item{`fit_arguments` (`list`)}{Extra backend arguments forwarded to `glmnet`.}
 #' }
 #'
@@ -803,6 +810,7 @@ Learner_hal <- setRefClass(
     max_degree = "integer",
     lambda_opt = "numeric",
     maxit_prefit = "numeric",
+    penalize_node_main_effects = "logical",
     fit_arguments = "list",
     num_knots = "numeric"
   ),
@@ -812,6 +820,7 @@ Learner_hal <- setRefClass(
                           cross_validation = TRUE,
                           max_degree = 2L,
                           maxit_prefit = NA_real_,
+                          penalize_node_main_effects = FALSE,
                           num_knots = c(10L, 5L),
                           ...) {
 
@@ -868,6 +877,12 @@ Learner_hal <- setRefClass(
       .self$num_knots <- num_knots_use
 
       .self$maxit_prefit <- maxit_prefit
+
+      if (length(penalize_node_main_effects) != 1L ||
+          is.na(penalize_node_main_effects)) {
+        stop("penalize_node_main_effects must be TRUE or FALSE.")
+      }
+      .self$penalize_node_main_effects <- isTRUE(penalize_node_main_effects)
 
       .self$formula <- create_formula_hal(
         covariates = .self$covariates,
@@ -1406,7 +1421,11 @@ Learner_hal <- setRefClass(
           return(make_failed_fit("Empty HAL basis in Learner_hal::private_fit"))
         }
 
-        pf <- 1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
+        pf <- if (.self$penalize_node_main_effects) {
+          rep(1, ncol(x_pp$X))
+        } else {
+          1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
+        }
 
 
         ###########
@@ -1626,7 +1645,11 @@ Learner_hal <- setRefClass(
 
         offset <- log(train_long[["tij"]])
 
-        pf <- 1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
+        pf <- if (.self$penalize_node_main_effects) {
+          rep(1, ncol(x_pp$X))
+        } else {
+          1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
+        }
 
         out <- vector("list", n_causes)
         names(out) <- as.character(causes)

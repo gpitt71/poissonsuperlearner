@@ -10,3 +10,7 @@ libs/
 docs/
 .positai
 docs
+_targets_benchmark/
+_targets/
+benchmarks/results/
+benchmarks/lambda_comparison/results/

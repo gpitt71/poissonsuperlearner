@@ -224,8 +224,15 @@ Learner_hal8 <- methods::setRefClass(
       storage.mode(X_new) <- "double"
 
       dots <- list(...)
+      prediction_model <- model
+      if (inherits(model, "cv.picasso") &&
+          is.numeric(dots[["s"]]) && length(dots[["s"]]) == 1L) {
+        # predict.cv.picasso only accepts "lambda.min" or "lambda.1se".
+        # Numeric path selection must be delegated to its retained full fit.
+        prediction_model <- model$picasso.fit
+      }
       pred_args <- list(
-        object = model,
+        object = prediction_model,
         newdata = X_new,
         type = "response",
         newoffset = rep(0, nrow(X_new))
