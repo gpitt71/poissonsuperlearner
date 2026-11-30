@@ -5,6 +5,13 @@
 \alias{Learner_glmnet-class}
 \alias{Learner_glmnet}
 \title{Penalized Poisson learner via \code{glmnet}}
+\usage{
+Learner_glmnet(...)
+}
+\arguments{
+\item{...}{Initialization arguments described in the Initialization
+arguments section.}
+}
 \description{
 \code{Learner_glmnet} is a Reference Class implementing the learner interface
 used by \code{\link[=Superlearner]{Superlearner()}} and \code{\link[=fit_learner]{fit_learner()}}.
@@ -22,6 +29,20 @@ piecewise-constant hazard workflow: create the long-format Poisson data with
 offsets for time at risk, include interval ("node") indicators for the
 baseline hazard, and forward standard \code{glmnet} arguments supplied at
 initialization to the backend fitter.
+}
+
+\section{Initialization arguments}{
+
+\describe{
+\item{\code{covariates}}{\code{character} vector of covariate names, or \code{NULL} for no
+covariates.}
+\item{\code{cross_validation}}{\code{logical(1)}. If \code{TRUE}, select \code{lambda} using
+\code{glmnet::cv.glmnet()}.}
+\item{\code{lambda}}{\code{numeric(1)}. Penalty value used when \code{cross_validation} is
+\code{FALSE}.}
+\item{\code{...}}{Additional arguments forwarded to the \code{glmnet} fitting
+function.}
+}
 }
 
 \section{Model}{

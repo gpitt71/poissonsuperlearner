@@ -5,34 +5,12 @@
 \alias{Learner_xgboost-class}
 \alias{Learner_xgboost}
 \title{Gradient-boosted Poisson learner via \code{xgboost}}
+\usage{
+Learner_xgboost(...)
+}
 \arguments{
-\item{covariates}{\code{character}. Names or formula terms used as predictors.
-The underlying column names are recovered from these terms when preparing
-fitting and prediction data. The interval factor \code{node} is added
-automatically.}
-
-\item{cross_validation}{\code{logical(1)}. If \code{TRUE}, use \code{xgboost::xgb.cv()} to
-select the number of boosting rounds before fitting the final model.}
-
-\item{params}{Named \code{list} of \code{xgboost} parameters. User-supplied entries
-override the defaults: \code{objective = "count:poisson"},
-\code{eval_metric = "poisson-nloglik"}, \code{eta = 0.01}, \code{max_depth = 2},
-\code{alpha = 0.5}, and \code{lambda = 0.5}.}
-
-\item{nrounds}{Positive number giving the maximum number of boosting rounds.
-When cross-validation is enabled, the selected best iteration is used for
-the final fit.}
-
-\item{nfold}{Positive number of folds used by \code{xgboost::xgb.cv()}.}
-
-\item{early_stopping_rounds}{Number of rounds without improvement allowed in
-cross-validation. Set to a non-positive or non-finite value to omit early
-stopping.}
-
-\item{verbose}{Verbosity passed to the \code{xgboost} fitting functions.}
-
-\item{...}{Additional arguments forwarded to \code{xgboost::xgb.cv()} and
-\code{xgboost::xgb.train()}.}
+\item{...}{Initialization arguments described in the Initialization
+arguments section.}
 }
 \description{
 \code{Learner_xgboost} is a Reference Class implementing the learner interface
@@ -68,6 +46,33 @@ Here, \eqn{f(x,k)}{f(x,k)} is learned by gradient-boosted trees using the
 \code{count:poisson} objective by default. The response is the interval-specific
 event count and \code{log(tij)} is used as the exposure offset through the
 \code{base_margin} supplied to \code{xgboost}.
+}
+
+\section{Initialization arguments}{
+
+\describe{
+\item{\code{covariates}}{\code{character}. Names or formula terms used as predictors.
+The underlying column names are recovered from these terms when preparing
+fitting and prediction data. The interval factor \code{node} is added
+automatically.}
+\item{\code{cross_validation}}{\code{logical(1)}. If \code{TRUE}, use
+\code{xgboost::xgb.cv()} to select the number of boosting rounds before fitting
+the final model.}
+\item{\code{params}}{Named \code{list} of \code{xgboost} parameters. User-supplied entries
+override the defaults: \code{objective = "count:poisson"},
+\code{eval_metric = "poisson-nloglik"}, \code{eta = 0.01}, \code{max_depth = 2},
+\code{alpha = 0.5}, and \code{lambda = 0.5}.}
+\item{\code{nrounds}}{Positive number giving the maximum number of boosting
+rounds. When cross-validation is enabled, the selected best iteration is
+used for the final fit.}
+\item{\code{nfold}}{Positive number of folds used by \code{xgboost::xgb.cv()}.}
+\item{\code{early_stopping_rounds}}{Number of rounds without improvement allowed
+in cross-validation. Set to a non-positive or non-finite value to omit
+early stopping.}
+\item{\code{verbose}}{Verbosity passed to the \code{xgboost} fitting functions.}
+\item{\code{...}}{Additional arguments forwarded to \code{xgboost::xgb.cv()} and
+\code{xgboost::xgb.train()}.}
+}
 }
 
 \section{Fields}{

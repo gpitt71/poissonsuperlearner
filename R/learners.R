@@ -3,6 +3,13 @@
 #' `Learner_glmnet` is a Reference Class implementing the learner interface
 #' used by [Superlearner()] and [fit_learner()].
 #'
+#' @usage
+#' Learner_glmnet(...)
+#'
+#' @param ... Initialization arguments described in the Initialization
+#'   arguments section.
+#'
+#' @details
 #' **User-facing API:** users are expected to **initialize** the learner (i.e.,
 #' call `Learner_glmnet(...)`) and pass the resulting object to
 #' [Superlearner()] or [fit_learner()]. The remaining methods documented below
@@ -15,6 +22,18 @@
 #' offsets for time at risk, include interval ("node") indicators for the
 #' baseline hazard, and forward standard `glmnet` arguments supplied at
 #' initialization to the backend fitter.
+#'
+#' @section Initialization arguments:
+#' \describe{
+#'   \item{`covariates`}{`character` vector of covariate names, or `NULL` for no
+#'     covariates.}
+#'   \item{`cross_validation`}{`logical(1)`. If `TRUE`, select `lambda` using
+#'     `glmnet::cv.glmnet()`.}
+#'   \item{`lambda`}{`numeric(1)`. Penalty value used when `cross_validation` is
+#'     `FALSE`.}
+#'   \item{`...`}{Additional arguments forwarded to the `glmnet` fitting
+#'     function.}
+#' }
 #'
 #' @section Model:
 #' Let \eqn{0=t_0 < t_1 < \cdots < t_m}{0=t0 < t1 < ... < tm} denote time knots and
@@ -694,6 +713,13 @@ Learner_glmnet <- setRefClass(
 #' `Learner_hal` is a Reference Class implementing the learner interface
 #' used by [Superlearner()] and [fit_learner()].
 #'
+#' @usage
+#' Learner_hal(...)
+#'
+#' @param ... Initialization arguments described in the Initialization
+#'   arguments section.
+#'
+#' @details
 #' **User-facing API:** users should **only initialize** the learner and pass it
 #' to [Superlearner()] / [fit_learner()]. The remaining methods documented below
 #' are part of the internal learner interface and are **not meant to be called
@@ -750,17 +776,20 @@ Learner_glmnet <- setRefClass(
 #'   sum_{r=1}^R sum_{p=1}^K1 sum_{q=1}^K2 beta_{r,12,pq} Br(t) B1p(x) B2q(x).
 #' }
 #'
-#' @section How reference class parameters map to the model:
+#' @section Initialization arguments:
 #' \describe{
-#'   \item{`covariates`}{Covariate columns used to build covariate indicator bases.}
-#'   \item{`num_knots`}{Controls the number of cutpoints per covariate used for indicator bases.}
-#'   \item{`max_degree`}{Maximum interaction order included in the basis expansion.}
-#'   \item{`intercept`}{Whether the backend penalized regression includes an intercept term.}
-#'   \item{`cross_validation`}{If `TRUE`, selects the penalty level using `glmnet::cv.glmnet`.}
-#'   \item{`maxit_prefit`}{Optional `maxit` value used for the initial HAL
-#'     backend fit. Leave as `NA` to use the backend default.}
-#'   \item{`fit_arguments`}{Additional arguments forwarded to the `glmnet` backend
-#'     (e.g. `nfolds`).}
+#'   \item{`covariates`}{`character` vector of covariate names used to construct
+#'     the HAL basis.}
+#'   \item{`intercept`}{`logical(1)`. Whether the penalized regression includes
+#'     an intercept.}
+#'   \item{`cross_validation`}{`logical(1)`. If `TRUE`, select the penalty using
+#'     `glmnet::cv.glmnet()`.}
+#'   \item{`max_degree`}{`integer(1)`. Maximum interaction order in the HAL basis.}
+#'   \item{`maxit_prefit`}{`numeric(1)`. Optional `maxit` value used for the
+#'     initial fit; `NA` uses the backend default.}
+#'   \item{`num_knots`}{Numeric vector controlling the number of basis cutpoints.}
+#'   \item{`...`}{Additional arguments forwarded to the `glmnet` fitting
+#'     function, for example `nfolds`.}
 #' }
 #'
 #' @section Fields:
@@ -1921,6 +1950,13 @@ Learner_hal <- setRefClass(
 #' `Learner_gam` is a Reference Class implementing the learner interface
 #' used by [Superlearner()] and [fit_learner()].
 #'
+#' @usage
+#' Learner_gam(...)
+#'
+#' @param ... Initialization arguments described in the Initialization
+#'   arguments section.
+#'
+#' @details
 #' **User-facing API:** users should **only initialize** the learner and pass it
 #' to [Superlearner()] / [fit_learner()]. The remaining methods documented below
 #' are part of the internal learner interface and are **not meant to be called
@@ -1944,10 +1980,15 @@ Learner_hal <- setRefClass(
 #' The additive predictor \eqn{\eta(x)}{eta(x)} is constructed from `covariates`
 #' (smooth terms such as `s(age)` and/or linear terms) and estimated by `mgcv`.
 #'
-#' @param covariates `character`. Right-hand-side terms, including `mgcv` smooths
-#'   (e.g. `"s(age)"`) and/or linear terms (e.g. `"value_LDL"`).
-#' @param cross_validation `logical`. Included for compatibility with the learner
-#'   interface; smoothing selection is controlled by `mgcv` and arguments in `...`.
+#' @section Initialization arguments:
+#' \describe{
+#'   \item{`covariates`}{`character`. Right-hand-side terms, including `mgcv`
+#'     smooths (e.g. `"s(age)"`) and/or linear terms (e.g. `"value_LDL"`).}
+#'   \item{`cross_validation`}{`logical`. Included for compatibility with the
+#'     learner interface; smoothing selection is controlled by `mgcv` and
+#'     arguments in `...`.}
+#'   \item{`...`}{Additional arguments forwarded to `mgcv::bam()`.}
+#' }
 #'
 #' @section Fields:
 #' \describe{
@@ -2432,6 +2473,13 @@ Learner_gam <- setRefClass(
 #' `Learner_xgboost` is a Reference Class implementing the learner interface
 #' used by [Superlearner()] and [fit_learner()].
 #'
+#' @usage
+#' Learner_xgboost(...)
+#'
+#' @param ... Initialization arguments described in the Initialization
+#'   arguments section.
+#'
+#' @details
 #' **User-facing API:** users should initialize the learner with
 #' `Learner_xgboost(...)` and pass the resulting object to [Superlearner()] or
 #' [fit_learner()]. The remaining methods documented below implement the
@@ -2460,26 +2508,30 @@ Learner_gam <- setRefClass(
 #' event count and `log(tij)` is used as the exposure offset through the
 #' `base_margin` supplied to `xgboost`.
 #'
-#' @param covariates `character`. Names or formula terms used as predictors.
-#'   The underlying column names are recovered from these terms when preparing
-#'   fitting and prediction data. The interval factor `node` is added
-#'   automatically.
-#' @param cross_validation `logical(1)`. If `TRUE`, use `xgboost::xgb.cv()` to
-#'   select the number of boosting rounds before fitting the final model.
-#' @param params Named `list` of `xgboost` parameters. User-supplied entries
-#'   override the defaults: `objective = "count:poisson"`,
-#'   `eval_metric = "poisson-nloglik"`, `eta = 0.01`, `max_depth = 2`,
-#'   `alpha = 0.5`, and `lambda = 0.5`.
-#' @param nrounds Positive number giving the maximum number of boosting rounds.
-#'   When cross-validation is enabled, the selected best iteration is used for
-#'   the final fit.
-#' @param nfold Positive number of folds used by `xgboost::xgb.cv()`.
-#' @param early_stopping_rounds Number of rounds without improvement allowed in
-#'   cross-validation. Set to a non-positive or non-finite value to omit early
-#'   stopping.
-#' @param verbose Verbosity passed to the `xgboost` fitting functions.
-#' @param ... Additional arguments forwarded to `xgboost::xgb.cv()` and
-#'   `xgboost::xgb.train()`.
+#' @section Initialization arguments:
+#' \describe{
+#'   \item{`covariates`}{`character`. Names or formula terms used as predictors.
+#'     The underlying column names are recovered from these terms when preparing
+#'     fitting and prediction data. The interval factor `node` is added
+#'     automatically.}
+#'   \item{`cross_validation`}{`logical(1)`. If `TRUE`, use
+#'     `xgboost::xgb.cv()` to select the number of boosting rounds before fitting
+#'     the final model.}
+#'   \item{`params`}{Named `list` of `xgboost` parameters. User-supplied entries
+#'     override the defaults: `objective = "count:poisson"`,
+#'     `eval_metric = "poisson-nloglik"`, `eta = 0.01`, `max_depth = 2`,
+#'     `alpha = 0.5`, and `lambda = 0.5`.}
+#'   \item{`nrounds`}{Positive number giving the maximum number of boosting
+#'     rounds. When cross-validation is enabled, the selected best iteration is
+#'     used for the final fit.}
+#'   \item{`nfold`}{Positive number of folds used by `xgboost::xgb.cv()`.}
+#'   \item{`early_stopping_rounds`}{Number of rounds without improvement allowed
+#'     in cross-validation. Set to a non-positive or non-finite value to omit
+#'     early stopping.}
+#'   \item{`verbose`}{Verbosity passed to the `xgboost` fitting functions.}
+#'   \item{`...`}{Additional arguments forwarded to `xgboost::xgb.cv()` and
+#'     `xgboost::xgb.train()`.}
+#' }
 #'
 #' @section Fields:
 #' \describe{

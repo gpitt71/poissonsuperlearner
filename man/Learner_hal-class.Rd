@@ -5,6 +5,13 @@
 \alias{Learner_hal-class}
 \alias{Learner_hal}
 \title{HAL learner for piecewise Poisson hazards}
+\usage{
+Learner_hal(...)
+}
+\arguments{
+\item{...}{Initialization arguments described in the Initialization
+arguments section.}
+}
 \description{
 \code{Learner_hal} is a Reference Class implementing the learner interface
 used by \code{\link[=Superlearner]{Superlearner()}} and \code{\link[=fit_learner]{fit_learner()}}.
@@ -71,18 +78,21 @@ If \code{max_degree >= 2}, the learner additionally includes interaction bases s
 }
 }
 
-\section{How reference class parameters map to the model}{
+\section{Initialization arguments}{
 
 \describe{
-\item{\code{covariates}}{Covariate columns used to build covariate indicator bases.}
-\item{\code{num_knots}}{Controls the number of cutpoints per covariate used for indicator bases.}
-\item{\code{max_degree}}{Maximum interaction order included in the basis expansion.}
-\item{\code{intercept}}{Whether the backend penalized regression includes an intercept term.}
-\item{\code{cross_validation}}{If \code{TRUE}, selects the penalty level using \code{glmnet::cv.glmnet}.}
-\item{\code{maxit_prefit}}{Optional \code{maxit} value used for the initial HAL
-backend fit. Leave as \code{NA} to use the backend default.}
-\item{\code{fit_arguments}}{Additional arguments forwarded to the \code{glmnet} backend
-(e.g. \code{nfolds}).}
+\item{\code{covariates}}{\code{character} vector of covariate names used to construct
+the HAL basis.}
+\item{\code{intercept}}{\code{logical(1)}. Whether the penalized regression includes
+an intercept.}
+\item{\code{cross_validation}}{\code{logical(1)}. If \code{TRUE}, select the penalty using
+\code{glmnet::cv.glmnet()}.}
+\item{\code{max_degree}}{\code{integer(1)}. Maximum interaction order in the HAL basis.}
+\item{\code{maxit_prefit}}{\code{numeric(1)}. Optional \code{maxit} value used for the
+initial fit; \code{NA} uses the backend default.}
+\item{\code{num_knots}}{Numeric vector controlling the number of basis cutpoints.}
+\item{\code{...}}{Additional arguments forwarded to the \code{glmnet} fitting
+function, for example \code{nfolds}.}
 }
 }
 

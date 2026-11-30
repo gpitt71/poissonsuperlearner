@@ -5,12 +5,12 @@
 \alias{Learner_gam-class}
 \alias{Learner_gam}
 \title{GAM learner via \code{mgcv::bam}}
+\usage{
+Learner_gam(...)
+}
 \arguments{
-\item{covariates}{\code{character}. Right-hand-side terms, including \code{mgcv} smooths
-(e.g. \code{"s(age)"}) and/or linear terms (e.g. \code{"value_LDL"}).}
-
-\item{cross_validation}{\code{logical}. Included for compatibility with the learner
-interface; smoothing selection is controlled by \code{mgcv} and arguments in \code{...}.}
+\item{...}{Initialization arguments described in the Initialization
+arguments section.}
 }
 \description{
 \code{Learner_gam} is a Reference Class implementing the learner interface
@@ -41,6 +41,18 @@ The piecewise-constant hazard model with an additive predictor is
 }
 The additive predictor \eqn{\eta(x)}{eta(x)} is constructed from \code{covariates}
 (smooth terms such as \code{s(age)} and/or linear terms) and estimated by \code{mgcv}.
+}
+
+\section{Initialization arguments}{
+
+\describe{
+\item{\code{covariates}}{\code{character}. Right-hand-side terms, including \code{mgcv}
+smooths (e.g. \code{"s(age)"}) and/or linear terms (e.g. \code{"value_LDL"}).}
+\item{\code{cross_validation}}{\code{logical}. Included for compatibility with the
+learner interface; smoothing selection is controlled by \code{mgcv} and
+arguments in \code{...}.}
+\item{\code{...}}{Additional arguments forwarded to \code{mgcv::bam()}.}
+}
 }
 
 \section{Fields}{
