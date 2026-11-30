@@ -11,7 +11,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/gpitt71/poissonsuperlearner/blob/main/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/gpitt71/poissonsuperlearner/blob/v.0.3.0/DESCRIPTION)
 
 Pittarello G, Rytgaard H, Gerds T (2026). *poissonsuperlearner: Poisson
 Super Learner*. R package version 0.3.0,
