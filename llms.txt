@@ -199,7 +199,7 @@ Define base learners and fit piecewise-constant hazard models.
   [`Learner_xgboost`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_xgboost-class.md)
   :
 
-  Piece-wise constant hazard via `xgboost`
+  Gradient-boosted Poisson learner via `xgboost`
 
 - [`fit_learner()`](https://gpitt71.github.io/poissonsuperlearner/reference/fit_learner.md)
   : Fit a single base learner
