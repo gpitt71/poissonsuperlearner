@@ -4,8 +4,131 @@
 \name{Learner_xgboost-class}
 \alias{Learner_xgboost-class}
 \alias{Learner_xgboost}
-\title{Piece-wise constant hazard via \code{xgboost}}
+\title{Gradient-boosted Poisson learner via \code{xgboost}}
+\arguments{
+\item{covariates}{\code{character}. Names or formula terms used as predictors.
+The underlying column names are recovered from these terms when preparing
+fitting and prediction data. The interval factor \code{node} is added
+automatically.}
+
+\item{cross_validation}{\code{logical(1)}. If \code{TRUE}, use \code{xgboost::xgb.cv()} to
+select the number of boosting rounds before fitting the final model.}
+
+\item{params}{Named \code{list} of \code{xgboost} parameters. User-supplied entries
+override the defaults: \code{objective = "count:poisson"},
+\code{eval_metric = "poisson-nloglik"}, \code{eta = 0.01}, \code{max_depth = 2},
+\code{alpha = 0.5}, and \code{lambda = 0.5}.}
+
+\item{nrounds}{Positive number giving the maximum number of boosting rounds.
+When cross-validation is enabled, the selected best iteration is used for
+the final fit.}
+
+\item{nfold}{Positive number of folds used by \code{xgboost::xgb.cv()}.}
+
+\item{early_stopping_rounds}{Number of rounds without improvement allowed in
+cross-validation. Set to a non-positive or non-finite value to omit early
+stopping.}
+
+\item{verbose}{Verbosity passed to the \code{xgboost} fitting functions.}
+
+\item{...}{Additional arguments forwarded to \code{xgboost::xgb.cv()} and
+\code{xgboost::xgb.train()}.}
+}
 \description{
-Piece-wise constant hazard via \code{xgboost}
+\code{Learner_xgboost} is a Reference Class implementing the learner interface
+used by \code{\link[=Superlearner]{Superlearner()}} and \code{\link[=fit_learner]{fit_learner()}}.
+}
+\details{
+\strong{User-facing API:} users should initialize the learner with
+\code{Learner_xgboost(...)} and pass the resulting object to \code{\link[=Superlearner]{Superlearner()}} or
+\code{\link[=fit_learner]{fit_learner()}}. The remaining methods documented below implement the
+internal learner interface and are not intended to be called directly.
+
+\strong{Wrapper role:} this class fits gradient-boosted Poisson models to the
+package's long-format representation of piecewise-constant hazards. Time at
+risk is supplied to \code{xgboost} as a log-exposure base margin, and interval
+(\code{node}) indicators are included in the design matrix to represent the
+baseline hazard. In competing-risks settings, one booster is fit per cause.
+
+The \code{xgboost} package is an optional dependency and must be installed before
+constructing or fitting this learner.
 }
 
+\section{Model}{
+
+Let \eqn{0=t_0 < t_1 < \cdots < t_m}{0=t0 < t1 < ... < tm} denote the time
+grid and let \eqn{I_k(t)}{Ik(t)} indicate interval \eqn{k}. The learner models
+the piecewise-constant hazard as
+\deqn{
+  \lambda(t \mid x) = \sum_{k=0}^{m} I_k(t)\,\exp\{f(x,k)\},
+}{
+  lambda(t|x) = sum(k=0,...,m) Ik(t) * exp(f(x,k)).
+}
+Here, \eqn{f(x,k)}{f(x,k)} is learned by gradient-boosted trees using the
+\code{count:poisson} objective by default. The response is the interval-specific
+event count and \code{log(tij)} is used as the exposure offset through the
+\code{base_margin} supplied to \code{xgboost}.
+}
+
+\section{Fields}{
+
+\describe{
+\item{\code{covariates} (\code{character})}{Predictor terms supplied at initialization.}
+\item{\code{basic_covariates} (\code{character})}{Underlying column names recovered
+from the predictor terms.}
+\item{\code{cross_validation} (\code{logical})}{Whether boosting rounds are selected
+by cross-validation.}
+\item{\code{formula} (\code{character})}{Formula used to construct the long-format
+design matrix, including the node indicators and exposure offset.}
+\item{\code{params} (\code{list})}{Merged default and user-supplied \code{xgboost}
+parameters.}
+\item{\code{nrounds}, \code{nfold}, \code{early_stopping_rounds}, \code{verbose} (\code{numeric})}{
+Controls passed to the \code{xgboost} fitting workflow.}
+\item{\code{fit_arguments} (\code{list})}{Additional backend arguments supplied in
+\code{...}.}
+\item{\code{learner} (\code{function})}{The configured backend entry point,
+\code{xgboost::xgb.cv} or \code{xgboost::xgb.train}.}
+\item{\code{baseline_model} (\code{list})}{Storage reserved for fitted baseline
+adjustments.}
+\item{\code{rebalance} (\code{logical})}{Reserved field for baseline-hazard
+rebalancing.}
+}
+}
+
+\section{Fitted models}{
+
+Each cause-specific fit has class \code{psl_xgboost} and stores the fitted booster,
+model terms, design-matrix column names, factor levels, cause label, selected
+number of rounds, and fitting parameters. Prediction reconstructs the same
+design matrix and returns hazards on the response scale. Backend failures are
+represented by the package's failed-fit sentinel so ensemble fitting can
+continue with the remaining learners.
+}
+
+\section{Methods (internal learner interface)}{
+
+\describe{
+\item{\code{initialize(...)}}{Construct and configure the learner. This is the
+only method users should call.}
+\item{\code{basic_covariates_constructor(covs)}}{Internal. Recover data-column
+names from predictor terms.}
+\item{\code{private_fit(data, ...)}}{Internal. Fit one cause-specific boosted
+Poisson model on long-format data.}
+\item{\code{private_fit_all_causes(data, ...)}}{Internal. Fit all cause-specific
+models using a shared long-format design.}
+\item{\code{private_predictor(model, newdata, ...)}}{Internal. Reconstruct the
+node-expanded design matrix and predict hazards.}
+}
+}
+
+\examples{
+if (requireNamespace("xgboost", quietly = TRUE)) {
+  lrn <- Learner_xgboost(
+    covariates = c("age", "value_LDL"),
+    nrounds = 100,
+    nfold = 3,
+    early_stopping_rounds = 10
+  )
+}
+
+}
