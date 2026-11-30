@@ -13,7 +13,6 @@
 ^docs$
 ^R/\.Rhistory$
 ^pkgdown$
-^build$
 ^_targets\.R$
 ^_targets$
 ^_targets_benchmark$
