@@ -9,7 +9,7 @@ used by Superlearner() and fit_learner()."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">poissonsuperlearner</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@ used by Superlearner() and fit_learner()."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>HAL learner for piecewise Poisson hazards</h1>
-      <small class="dont-index">Source: <a href="https://github.com/gpitt71/poissonsuperlearner/blob/v.0.3.0/R/learners.R" class="external-link"><code>R/learners.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/gpitt71/poissonsuperlearner/blob/main/R/learners.R" class="external-link"><code>R/learners.R</code></a></small>
       <div class="d-none name"><code>Learner_hal-class.Rd</code></div>
     </div>
 
@@ -44,7 +44,20 @@ used by Superlearner() and fit_learner()."></head><body>
 used by <code><a href="Superlearner.html">Superlearner()</a></code> and <code><a href="fit_learner.html">fit_learner()</a></code>.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">Learner_hal</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div>
+    </div>
 
+    <div class="section level2">
+    <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
+
+
+<dl><dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Initialization arguments described in the Initialization
+arguments section.</p></dd>
+
+</dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p><strong>User-facing API:</strong> users should <strong>only initialize</strong> the learner and pass it
@@ -98,31 +111,34 @@ $$
 $$</p>
     </div>
     <div class="section level2">
-    <h2 id="how-reference-class-parameters-map-to-the-model">How reference class parameters map to the model<a class="anchor" aria-label="anchor" href="#how-reference-class-parameters-map-to-the-model"></a></h2>
+    <h2 id="initialization-arguments">Initialization arguments<a class="anchor" aria-label="anchor" href="#initialization-arguments"></a></h2>
 
 
 <dl><dt><code>covariates</code></dt>
-<dd><p>Covariate columns used to build covariate indicator bases.</p></dd>
-
-<dt><code>num_knots</code></dt>
-<dd><p>Controls the number of cutpoints per covariate used for indicator bases.</p></dd>
-
-<dt><code>max_degree</code></dt>
-<dd><p>Maximum interaction order included in the basis expansion.</p></dd>
+<dd><p><code>character</code> vector of covariate names used to construct
+the HAL basis.</p></dd>
 
 <dt><code>intercept</code></dt>
-<dd><p>Whether the backend penalized regression includes an intercept term.</p></dd>
+<dd><p><code>logical(1)</code>. Whether the penalized regression includes
+an intercept.</p></dd>
 
 <dt><code>cross_validation</code></dt>
-<dd><p>If <code>TRUE</code>, selects the penalty level using <code><a href="https://glmnet.stanford.edu/reference/cv.glmnet.html" class="external-link">glmnet::cv.glmnet</a></code>.</p></dd>
+<dd><p><code>logical(1)</code>. If <code>TRUE</code>, select the penalty using
+<code><a href="https://glmnet.stanford.edu/reference/cv.glmnet.html" class="external-link">glmnet::cv.glmnet()</a></code>.</p></dd>
+
+<dt><code>max_degree</code></dt>
+<dd><p><code>integer(1)</code>. Maximum interaction order in the HAL basis.</p></dd>
 
 <dt><code>maxit_prefit</code></dt>
-<dd><p>Optional <code>maxit</code> value used for the initial HAL
-backend fit. Leave as <code>NA</code> to use the backend default.</p></dd>
+<dd><p><code>numeric(1)</code>. Optional <code>maxit</code> value used for the
+initial fit; <code>NA</code> uses the backend default.</p></dd>
 
-<dt><code>fit_arguments</code></dt>
-<dd><p>Additional arguments forwarded to the <code>glmnet</code> backend
-(e.g. <code>nfolds</code>).</p></dd>
+<dt><code>num_knots</code></dt>
+<dd><p>Numeric vector controlling the number of basis cutpoints.</p></dd>
+
+<dt><code>...</code></dt>
+<dd><p>Additional arguments forwarded to the <code>glmnet</code> fitting
+function, for example <code>nfolds</code>.</p></dd>
 
 
 </dl></div>

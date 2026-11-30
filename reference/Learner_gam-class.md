@@ -6,17 +6,18 @@ used by
 and
 [`fit_learner()`](https://gpitt71.github.io/poissonsuperlearner/reference/fit_learner.md).
 
+## Usage
+
+``` r
+Learner_gam(...)
+```
+
 ## Arguments
 
-- covariates:
+- ...:
 
-  `character`. Right-hand-side terms, including `mgcv` smooths (e.g.
-  `"s(age)"`) and/or linear terms (e.g. `"value_LDL"`).
-
-- cross_validation:
-
-  `logical`. Included for compatibility with the learner interface;
-  smoothing selection is controlled by `mgcv` and arguments in `...`.
+  Initialization arguments described in the Initialization arguments
+  section.
 
 ## Details
 
@@ -46,6 +47,23 @@ piecewise-constant hazard model with an additive predictor is \$\$
 \$\$ The additive predictor \\\eta(x)\\ is constructed from `covariates`
 (smooth terms such as `s(age)` and/or linear terms) and estimated by
 `mgcv`.
+
+## Initialization arguments
+
+- `covariates`:
+
+  `character`. Right-hand-side terms, including `mgcv` smooths (e.g.
+  `"s(age)"`) and/or linear terms (e.g. `"value_LDL"`).
+
+- `cross_validation`:
+
+  `logical`. Included for compatibility with the learner interface;
+  smoothing selection is controlled by `mgcv` and arguments in `...`.
+
+- `...`:
+
+  Additional arguments forwarded to
+  [`mgcv::bam()`](https://rdrr.io/pkg/mgcv/man/bam.html).
 
 ## Fields
 

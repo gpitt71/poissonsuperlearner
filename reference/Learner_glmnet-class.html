@@ -9,7 +9,7 @@ used by Superlearner() and fit_learner()."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">poissonsuperlearner</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,7 +35,7 @@ used by Superlearner() and fit_learner()."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Penalized Poisson learner via <code>glmnet</code></h1>
-      <small class="dont-index">Source: <a href="https://github.com/gpitt71/poissonsuperlearner/blob/v.0.3.0/R/learners.R" class="external-link"><code>R/learners.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/gpitt71/poissonsuperlearner/blob/main/R/learners.R" class="external-link"><code>R/learners.R</code></a></small>
       <div class="d-none name"><code>Learner_glmnet-class.Rd</code></div>
     </div>
 
@@ -44,7 +44,20 @@ used by Superlearner() and fit_learner()."></head><body>
 used by <code><a href="Superlearner.html">Superlearner()</a></code> and <code><a href="fit_learner.html">fit_learner()</a></code>.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">Learner_glmnet</span><span class="op">(</span><span class="va">...</span><span class="op">)</span></span></code></pre></div>
+    </div>
 
+    <div class="section level2">
+    <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
+
+
+<dl><dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Initialization arguments described in the Initialization
+arguments section.</p></dd>
+
+</dl></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p><strong>User-facing API:</strong> users are expected to <strong>initialize</strong> the learner (i.e.,
@@ -59,6 +72,28 @@ offsets for time at risk, include interval ("node") indicators for the
 baseline hazard, and forward standard <code>glmnet</code> arguments supplied at
 initialization to the backend fitter.</p>
     </div>
+    <div class="section level2">
+    <h2 id="initialization-arguments">Initialization arguments<a class="anchor" aria-label="anchor" href="#initialization-arguments"></a></h2>
+
+
+<dl><dt><code>covariates</code></dt>
+<dd><p><code>character</code> vector of covariate names, or <code>NULL</code> for no
+covariates.</p></dd>
+
+<dt><code>cross_validation</code></dt>
+<dd><p><code>logical(1)</code>. If <code>TRUE</code>, select <code>lambda</code> using
+<code><a href="https://glmnet.stanford.edu/reference/cv.glmnet.html" class="external-link">glmnet::cv.glmnet()</a></code>.</p></dd>
+
+<dt><code>lambda</code></dt>
+<dd><p><code>numeric(1)</code>. Penalty value used when <code>cross_validation</code> is
+<code>FALSE</code>.</p></dd>
+
+<dt><code>...</code></dt>
+<dd><p>Additional arguments forwarded to the <code>glmnet</code> fitting
+function.</p></dd>
+
+
+</dl></div>
     <div class="section level2">
     <h2 id="model">Model<a class="anchor" aria-label="anchor" href="#model"></a></h2>
 

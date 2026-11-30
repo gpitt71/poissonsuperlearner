@@ -6,6 +6,19 @@ used by
 and
 [`fit_learner()`](https://gpitt71.github.io/poissonsuperlearner/reference/fit_learner.md).
 
+## Usage
+
+``` r
+Learner_glmnet(...)
+```
+
+## Arguments
+
+- ...:
+
+  Initialization arguments described in the Initialization arguments
+  section.
+
 ## Details
 
 **User-facing API:** users are expected to **initialize** the learner
@@ -22,6 +35,25 @@ to provide a piecewise-constant hazard workflow: create the long-format
 Poisson data with offsets for time at risk, include interval ("node")
 indicators for the baseline hazard, and forward standard `glmnet`
 arguments supplied at initialization to the backend fitter.
+
+## Initialization arguments
+
+- `covariates`:
+
+  `character` vector of covariate names, or `NULL` for no covariates.
+
+- `cross_validation`:
+
+  `logical(1)`. If `TRUE`, select `lambda` using
+  [`glmnet::cv.glmnet()`](https://glmnet.stanford.edu/reference/cv.glmnet.html).
+
+- `lambda`:
+
+  `numeric(1)`. Penalty value used when `cross_validation` is `FALSE`.
+
+- `...`:
+
+  Additional arguments forwarded to the `glmnet` fitting function.
 
 ## Model
 

@@ -4,24 +4,20 @@
 
 Define base learners and fit piecewise-constant hazard models.
 
-- [`Learner_glmnet-class`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_glmnet-class.md)
-  [`Learner_glmnet`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_glmnet-class.md)
+- [`Learner_glmnet()`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_glmnet-class.md)
   :
 
   Penalized Poisson learner via `glmnet`
 
-- [`Learner_gam-class`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_gam-class.md)
-  [`Learner_gam`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_gam-class.md)
+- [`Learner_gam()`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_gam-class.md)
   :
 
   GAM learner via [`mgcv::bam`](https://rdrr.io/pkg/mgcv/man/bam.html)
 
-- [`Learner_hal-class`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_hal-class.md)
-  [`Learner_hal`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_hal-class.md)
+- [`Learner_hal()`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_hal-class.md)
   : HAL learner for piecewise Poisson hazards
 
-- [`Learner_xgboost-class`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_xgboost-class.md)
-  [`Learner_xgboost`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_xgboost-class.md)
+- [`Learner_xgboost()`](https://gpitt71.github.io/poissonsuperlearner/reference/Learner_xgboost-class.md)
   :
 
   Gradient-boosted Poisson learner via `xgboost`

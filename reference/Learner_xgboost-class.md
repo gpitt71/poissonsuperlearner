@@ -6,52 +6,18 @@ interface used by
 and
 [`fit_learner()`](https://gpitt71.github.io/poissonsuperlearner/reference/fit_learner.md).
 
+## Usage
+
+``` r
+Learner_xgboost(...)
+```
+
 ## Arguments
-
-- covariates:
-
-  `character`. Names or formula terms used as predictors. The underlying
-  column names are recovered from these terms when preparing fitting and
-  prediction data. The interval factor `node` is added automatically.
-
-- cross_validation:
-
-  `logical(1)`. If `TRUE`, use
-  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html) to
-  select the number of boosting rounds before fitting the final model.
-
-- params:
-
-  Named `list` of `xgboost` parameters. User-supplied entries override
-  the defaults: `objective = "count:poisson"`,
-  `eval_metric = "poisson-nloglik"`, `eta = 0.01`, `max_depth = 2`,
-  `alpha = 0.5`, and `lambda = 0.5`.
-
-- nrounds:
-
-  Positive number giving the maximum number of boosting rounds. When
-  cross-validation is enabled, the selected best iteration is used for
-  the final fit.
-
-- nfold:
-
-  Positive number of folds used by
-  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html).
-
-- early_stopping_rounds:
-
-  Number of rounds without improvement allowed in cross-validation. Set
-  to a non-positive or non-finite value to omit early stopping.
-
-- verbose:
-
-  Verbosity passed to the `xgboost` fitting functions.
 
 - ...:
 
-  Additional arguments forwarded to
-  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html) and
-  [`xgboost::xgb.train()`](https://rdrr.io/pkg/xgboost/man/xgb.train.html).
+  Initialization arguments described in the Initialization arguments
+  section.
 
 ## Details
 
@@ -82,6 +48,53 @@ I_k(t)\\\exp\\f(x,k)\\, \$\$ Here, \\f(x,k)\\ is learned by
 gradient-boosted trees using the `count:poisson` objective by default.
 The response is the interval-specific event count and `log(tij)` is used
 as the exposure offset through the `base_margin` supplied to `xgboost`.
+
+## Initialization arguments
+
+- `covariates`:
+
+  `character`. Names or formula terms used as predictors. The underlying
+  column names are recovered from these terms when preparing fitting and
+  prediction data. The interval factor `node` is added automatically.
+
+- `cross_validation`:
+
+  `logical(1)`. If `TRUE`, use
+  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html) to
+  select the number of boosting rounds before fitting the final model.
+
+- `params`:
+
+  Named `list` of `xgboost` parameters. User-supplied entries override
+  the defaults: `objective = "count:poisson"`,
+  `eval_metric = "poisson-nloglik"`, `eta = 0.01`, `max_depth = 2`,
+  `alpha = 0.5`, and `lambda = 0.5`.
+
+- `nrounds`:
+
+  Positive number giving the maximum number of boosting rounds. When
+  cross-validation is enabled, the selected best iteration is used for
+  the final fit.
+
+- `nfold`:
+
+  Positive number of folds used by
+  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html).
+
+- `early_stopping_rounds`:
+
+  Number of rounds without improvement allowed in cross-validation. Set
+  to a non-positive or non-finite value to omit early stopping.
+
+- `verbose`:
+
+  Verbosity passed to the `xgboost` fitting functions.
+
+- `...`:
+
+  Additional arguments forwarded to
+  [`xgboost::xgb.cv()`](https://rdrr.io/pkg/xgboost/man/xgb.cv.html) and
+  [`xgboost::xgb.train()`](https://rdrr.io/pkg/xgboost/man/xgb.train.html).
 
 ## Fields
 

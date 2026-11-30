@@ -6,6 +6,19 @@ used by
 and
 [`fit_learner()`](https://gpitt71.github.io/poissonsuperlearner/reference/fit_learner.md).
 
+## Usage
+
+``` r
+Learner_hal(...)
+```
+
+## Arguments
+
+- ...:
+
+  Initialization arguments described in the Initialization arguments
+  section.
+
 ## Details
 
 **User-facing API:** users should **only initialize** the learner and
@@ -51,39 +64,38 @@ If `max_degree >= 2`, the learner additionally includes interaction
 bases such as \$\$ \sum\_{r=1}^R\sum\_{p=1}^{K_1}\sum\_{q=1}^{K_2}
 \beta\_{r,12,pq} B_r(t) B\_{1,p}(x) B\_{2,q}(x). \$\$
 
-## How reference class parameters map to the model
+## Initialization arguments
 
 - `covariates`:
 
-  Covariate columns used to build covariate indicator bases.
-
-- `num_knots`:
-
-  Controls the number of cutpoints per covariate used for indicator
-  bases.
-
-- `max_degree`:
-
-  Maximum interaction order included in the basis expansion.
+  `character` vector of covariate names used to construct the HAL basis.
 
 - `intercept`:
 
-  Whether the backend penalized regression includes an intercept term.
+  `logical(1)`. Whether the penalized regression includes an intercept.
 
 - `cross_validation`:
 
-  If `TRUE`, selects the penalty level using
-  [`glmnet::cv.glmnet`](https://glmnet.stanford.edu/reference/cv.glmnet.html).
+  `logical(1)`. If `TRUE`, select the penalty using
+  [`glmnet::cv.glmnet()`](https://glmnet.stanford.edu/reference/cv.glmnet.html).
+
+- `max_degree`:
+
+  `integer(1)`. Maximum interaction order in the HAL basis.
 
 - `maxit_prefit`:
 
-  Optional `maxit` value used for the initial HAL backend fit. Leave as
-  `NA` to use the backend default.
+  `numeric(1)`. Optional `maxit` value used for the initial fit; `NA`
+  uses the backend default.
 
-- `fit_arguments`:
+- `num_knots`:
 
-  Additional arguments forwarded to the `glmnet` backend (e.g.
-  `nfolds`).
+  Numeric vector controlling the number of basis cutpoints.
+
+- `...`:
+
+  Additional arguments forwarded to the `glmnet` fitting function, for
+  example `nfolds`.
 
 ## Fields
 
