@@ -372,6 +372,8 @@ hal8_prepare_all_causes <- function(learner, data, causes, grid_nodes) {
     X = x_pp$X,
     y = as.matrix(event_wide[, ..cause_names]),
     offset = log(train_long[["tij"]]),
+    gid = train_long[["gid"]],
+    node_ix = train_long[["node_ix"]],
     fit_meta = x_pp[c("colnames", "meta")]
   )
 }
