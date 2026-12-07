@@ -701,7 +701,8 @@ Learner_glmnet <- setRefClass(
 #'
 #' **Wrapper role:** this class provides a piecewise-constant hazard wrapper around
 #' a HAL-style indicator-basis construction, estimated by L1-penalized Poisson
-#' regression using a `glmnet` backend. The package-specific contribution is to
+#' regression using a selectable `glmnet`, `hal9001`, or `picasso` backend. The
+#' package-specific contribution is to
 #' (i) construct the long-format Poisson representation with offsets for time at
 #' risk, (ii) generate indicator bases compatible with piecewise hazards, and
 #' (iii) forward backend fitting arguments supplied via `...`.
@@ -756,7 +757,13 @@ Learner_glmnet <- setRefClass(
 #'   \item{`num_knots`}{Controls the number of cutpoints per covariate used for indicator bases.}
 #'   \item{`max_degree`}{Maximum interaction order included in the basis expansion.}
 #'   \item{`intercept`}{Whether the backend penalized regression includes an intercept term.}
-#'   \item{`cross_validation`}{If `TRUE`, selects the penalty level using `glmnet::cv.glmnet`.}
+#'   \item{`cross_validation`}{If `TRUE`, asks the selected backend to choose
+#'     the penalty level by cross-validation.}
+#'   \item{`backend`}{Model-fitting backend. `"glmnet"` uses the package's
+#'     precomputed sparse HAL basis, `"picasso"` uses the plain CRAN Picasso
+#'     fitter, and `"hal9001"` passes the encoded
+#'     covariates directly to `hal9001::fit_hal()`, which constructs its own
+#'     basis internally.}
 #'   \item{`maxit_prefit`}{Optional `maxit` value used for the initial HAL
 #'     backend fit. Leave as `NA` to use the backend default.}
 #'   \item{`penalize_node_main_effects`}{Whether the node main-effect basis
@@ -764,14 +771,15 @@ Learner_glmnet <- setRefClass(
 #'     The default preserves the original HAL behavior. Set this to `TRUE`
 #'     when comparing against a backend, such as PICASSO, that cannot exempt
 #'     individual columns from penalization.}
-#'   \item{`fit_arguments`}{Additional arguments forwarded to the `glmnet` backend
-#'     (e.g. `nfolds`).}
+#'   \item{`fit_arguments`}{Additional arguments forwarded to the selected
+#'     backend fitter (e.g. `nfolds`).}
 #' }
 #'
 #' @section Fields:
 #' \describe{
 #'   \item{`covariates` (`character`)}{Names of covariate columns used in the basis.}
-#'   \item{`cross_validation` (`logical`)}{Whether to use `cv.glmnet` to select the penalty.}
+#'   \item{`cross_validation` (`logical`)}{Whether to use the backend's
+#'     cross-validation procedure to select the penalty.}
 #'   \item{`intercept` (`logical`)}{Backend intercept flag.}
 #'   \item{`max_degree` (`integer`)}{Maximum interaction order.}
 #'   \item{`num_knots` (`numeric`)}{Knots used for basis construction.}
@@ -780,7 +788,10 @@ Learner_glmnet <- setRefClass(
 #'     HAL backend fit.}
 #'   \item{`penalize_node_main_effects` (`logical`)}{Whether node main effects
 #'     are penalized.}
-#'   \item{`fit_arguments` (`list`)}{Extra backend arguments forwarded to `glmnet`.}
+#'   \item{`fit_arguments` (`list`)}{Extra arguments forwarded to the selected
+#'     backend.}
+#'   \item{`backend` (`character`)}{One of `"glmnet"`, `"hal9001"`, or
+#'     `"picasso"`.}
 #' }
 #'
 #' @section Methods (internal learner interface):
@@ -794,7 +805,8 @@ Learner_glmnet <- setRefClass(
 #' }
 #'
 #' @examples
-#' lrn <- Learner_hal(covariates = c("age", "sex"), max_degree = 2L, num_knots = c(10L, 5L))
+#' lrn <- Learner_hal(covariates = c("age", "sex"), max_degree = 2L,
+#'                    num_knots = c(10L, 5L), backend = "glmnet")
 #'
 #' @export Learner_hal
 #' @exportClass Learner_hal
@@ -812,7 +824,8 @@ Learner_hal <- setRefClass(
     maxit_prefit = "numeric",
     penalize_node_main_effects = "logical",
     fit_arguments = "list",
-    num_knots = "numeric"
+    num_knots = "numeric",
+    backend = "character"
   ),
   methods = list(
     initialize = function(covariates = NA_character_,
@@ -822,7 +835,10 @@ Learner_hal <- setRefClass(
                           maxit_prefit = NA_real_,
                           penalize_node_main_effects = FALSE,
                           num_knots = c(10L, 5L),
+                          backend = c("glmnet", "hal9001", "picasso"),
                           ...) {
+
+      backend_use <- match.arg(backend)
 
       max_degree_use <- as.integer(max_degree)
 
@@ -875,6 +891,7 @@ Learner_hal <- setRefClass(
       .self$intercept <- intercept
       .self$max_degree <- max_degree_use
       .self$num_knots <- num_knots_use
+      .self$backend <- backend_use
 
       .self$maxit_prefit <- maxit_prefit
 
@@ -889,11 +906,21 @@ Learner_hal <- setRefClass(
         intercept = FALSE
       )
 
-      if (.self$cross_validation) {
-        .self$learner <- glmnet::cv.glmnet
-      } else {
-        .self$learner <- glmnet::glmnet
-      }
+      .self$learner <- switch(
+        .self$backend,
+        glmnet = if (.self$cross_validation) glmnet::cv.glmnet else glmnet::glmnet,
+        hal9001 = hal9001::fit_hal,
+        picasso = {
+          if (!requireNamespace("picasso", quietly = TRUE)) {
+            stop("backend = 'picasso' requires the 'picasso' package.")
+          }
+          if (.self$cross_validation) {
+            picasso::cv.picasso
+          } else {
+            picasso::picasso
+          }
+        }
+      )
 
       .self$fit_arguments <- list(...)
 
@@ -1410,7 +1437,70 @@ Learner_hal <- setRefClass(
           labels = node_labels
         )]
 
-        x_pp <- hal_basis(
+        if (identical(.self$backend, "hal9001")) {
+          variables <- c(.self$basic_covariates, "node")
+          encoding <- stats::setNames(vector("list", length(variables)), variables)
+          encoded <- list()
+
+          for (variable in variables) {
+            value <- train_d[[variable]]
+            if (is.character(value) || is.logical(value)) value <- factor(value)
+            if (is.factor(value)) {
+              variable_levels <- levels(value)
+              encoding[[variable]] <- list(
+                type = "factor", levels = variable_levels
+              )
+              if (length(variable_levels) > 1L) {
+                for (level in variable_levels[-1L]) {
+                  column_name <- paste0(variable, "_", make.names(level))
+                  encoded[[column_name]] <- as.numeric(value == level)
+                }
+              }
+            } else {
+              encoding[[variable]] <- list(type = "numeric")
+              encoded[[variable]] <- as.numeric(value)
+            }
+          }
+
+          X_raw <- do.call(cbind, encoded)
+          if (is.null(dim(X_raw))) X_raw <- matrix(X_raw, ncol = 1L)
+          storage.mode(X_raw) <- "double"
+          if (nrow(X_raw) == 0L || ncol(X_raw) == 0L) {
+            return(make_failed_fit("Empty input data in Learner_hal::private_fit"))
+          }
+
+          fit_args <- .self$fit_arguments
+          lambda <- fit_args[["lambda"]]
+          fit_args[c("family", "lambda", "offset", "weights")] <- NULL
+          fit_args[["cv_select"]] <- .self$cross_validation
+          fit_args[["prediction_bounds"]] <- c(-Inf, Inf)
+          if (!is.na(.self$maxit_prefit) && .self$cross_validation) {
+            fit_args[["maxit"]] <- .self$maxit_prefit
+          }
+
+          fit_obj <- suppressWarnings(hal9001::fit_hal(
+            X = X_raw,
+            Y = as.numeric(train_d[["deltaij"]]),
+            max_degree = .self$max_degree,
+            smoothness_orders = 0,
+            num_knots = .self$num_knots,
+            family = "poisson",
+            lambda = lambda,
+            offset = log(train_d[["tij"]]),
+            fit_control = fit_args
+          ))
+          if (!.self$cross_validation && ncol(fit_obj$coefs) > 1L) {
+            selected <- ncol(fit_obj$coefs)
+            fit_obj$coefs <- fit_obj$coefs[, selected, drop = FALSE]
+            fit_obj$lambda_star <- tail(fit_obj$lambda_star, 1L)
+          }
+          return(attach_psl_fit_meta(fit_obj, list(
+            encoding = encoding,
+            encoded_names = colnames(X_raw)
+          )))
+        }
+
+        x_pp <- .self$hal_basis(
           vars = c(.self$basic_covariates, "node"),
           DT = train_d,
           max_interaction = .self$max_degree,
@@ -1440,7 +1530,55 @@ Learner_hal <- setRefClass(
 
 
 
-        if (.self$cross_validation) {
+        if (identical(.self$backend, "picasso")) {
+          picasso_args <- .self$fit_arguments
+          picasso_args[c("family", "intercept", "method")] <- NULL
+          if (!is.null(picasso_args[["alpha"]])) {
+            if (length(picasso_args$alpha) != 1L ||
+                !isTRUE(picasso_args$alpha == 1)) {
+              stop("The Picasso backend supports Lasso (`alpha = 1`) only.")
+            }
+            picasso_args[["alpha"]] <- NULL
+          }
+          if (!is.null(picasso_args[["penalty.factor"]])) {
+            stop("The Picasso backend does not support `penalty.factor`.")
+          }
+          if (!is.null(picasso_args[["thresh"]]) &&
+              is.null(picasso_args[["prec"]])) {
+            picasso_args[["prec"]] <- picasso_args[["thresh"]]
+          }
+          picasso_args[["thresh"]] <- NULL
+          if (!is.null(picasso_args[["maxit"]]) &&
+              is.null(picasso_args[["max.ite"]])) {
+            picasso_args[["max.ite"]] <- picasso_args[["maxit"]]
+          }
+          picasso_args[["maxit"]] <- NULL
+          if (.self$cross_validation && !is.na(.self$maxit_prefit) &&
+              is.null(picasso_args[["max.ite"]])) {
+            picasso_args[["max.ite"]] <- .self$maxit_prefit
+          }
+
+          X_picasso <- as.matrix(X_hal)
+          storage.mode(X_picasso) <- "double"
+          fit_obj <- suppressWarnings(do.call(
+            if (.self$cross_validation) picasso::cv.picasso else picasso::picasso,
+            c(list(
+              X = X_picasso, Y = y_fit, family = "poisson", method = "l1",
+              intercept = .self$intercept, offset = offset
+            ), picasso_args)
+          ))
+          if (.self$cross_validation) {
+            if (length(fit_obj$lambda.min) != 1L ||
+                !is.finite(fit_obj$lambda.min)) {
+              return(make_failed_fit("cv.picasso failed in Learner_hal::private_fit"))
+            }
+            .self$lambda_opt <- as.numeric(fit_obj$lambda.min)
+          } else {
+            fit_obj$selected_lambda <- tail(fit_obj$lambda, 1L)
+          }
+          attach_psl_fit_meta(fit_obj, fit_meta)
+
+        } else if (.self$cross_validation) {
           prefit_args <- .self$fit_arguments
 
           if (!is.na(.self$maxit_prefit)) {
@@ -1623,43 +1761,10 @@ Learner_hal <- setRefClass(
           labels = node_labels
         )]
 
-        x_pp <- .self$hal_basis(
-          vars = c(.self$basic_covariates, "node"),
-          DT = train_long,
-          max_interaction = .self$max_degree,
-          knots_per_order = .self$num_knots
-        )
-
-        if (nrow(x_pp$X) == 0L || ncol(x_pp$X) == 0L) {
-          out <- vector("list", n_causes)
-          names(out) <- as.character(causes)
-
-          for (ii in seq_len(n_causes)) {
-            out[[ii]] <- make_failed_fit(
-              "Empty HAL basis in Learner_hal::private_fit_all_causes"
-            )
-          }
-
-          return(out)
-        }
-
         offset <- log(train_long[["tij"]])
-
-        pf <- if (.self$penalize_node_main_effects) {
-          rep(1, ncol(x_pp$X))
-        } else {
-          1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
-        }
 
         out <- vector("list", n_causes)
         names(out) <- as.character(causes)
-
-
-        ######
-        X_hal <- x_pp$X
-        fit_meta <- x_pp[c("colnames", "meta")]
-        pf_all <- rep(1, ncol(X_hal))
-        ######
         cause_names <- as.character(causes)
 
         train_index <- train_long[, .(gid, node_ix)]
@@ -1696,10 +1801,158 @@ Learner_hal <- setRefClass(
 
         y_mat <- as.matrix(event_wide[, ..cause_names])
 
+        if (identical(.self$backend, "hal9001")) {
+          variables <- c(.self$basic_covariates, "node")
+          encoding <- stats::setNames(vector("list", length(variables)), variables)
+          encoded <- list()
+          for (variable in variables) {
+            value <- train_long[[variable]]
+            if (is.character(value) || is.logical(value)) value <- factor(value)
+            if (is.factor(value)) {
+              variable_levels <- levels(value)
+              encoding[[variable]] <- list(
+                type = "factor", levels = variable_levels
+              )
+              if (length(variable_levels) > 1L) {
+                for (level in variable_levels[-1L]) {
+                  column_name <- paste0(variable, "_", make.names(level))
+                  encoded[[column_name]] <- as.numeric(value == level)
+                }
+              }
+            } else {
+              encoding[[variable]] <- list(type = "numeric")
+              encoded[[variable]] <- as.numeric(value)
+            }
+          }
+          X_raw <- do.call(cbind, encoded)
+          if (is.null(dim(X_raw))) X_raw <- matrix(X_raw, ncol = 1L)
+          storage.mode(X_raw) <- "double"
+          if (nrow(X_raw) == 0L || ncol(X_raw) == 0L) {
+            stop("Empty input data in Learner_hal::private_fit_all_causes")
+          }
 
-        ######
+          fit_args <- .self$fit_arguments
+          lambda <- fit_args[["lambda"]]
+          fit_args[c("family", "lambda", "offset", "weights")] <- NULL
+          fit_args[["cv_select"]] <- .self$cross_validation
+          fit_args[["prediction_bounds"]] <- c(-Inf, Inf)
+          if (!is.na(.self$maxit_prefit) && .self$cross_validation) {
+            fit_args[["maxit"]] <- .self$maxit_prefit
+          }
 
-        if (.self$cross_validation) {
+          for (ii in seq_len(n_causes)) {
+            out[[ii]] <- tryCatch({
+              fit_obj <- suppressWarnings(hal9001::fit_hal(
+                X = X_raw,
+                Y = as.numeric(y_mat[, ii]),
+                max_degree = .self$max_degree,
+                smoothness_orders = 0,
+                num_knots = .self$num_knots,
+                family = "poisson",
+                lambda = lambda,
+                offset = offset,
+                fit_control = fit_args
+              ))
+              if (!.self$cross_validation && ncol(fit_obj$coefs) > 1L) {
+                selected <- ncol(fit_obj$coefs)
+                fit_obj$coefs <- fit_obj$coefs[, selected, drop = FALSE]
+                fit_obj$lambda_star <- tail(fit_obj$lambda_star, 1L)
+              }
+              attach_psl_fit_meta(fit_obj, list(
+                encoding = encoding,
+                encoded_names = colnames(X_raw)
+              ))
+            }, error = function(e) {
+              make_failed_fit(paste0(
+                "hal9001 failed in Learner_hal::private_fit_all_causes for cause ",
+                causes[ii], ": ", conditionMessage(e)
+              ))
+            })
+          }
+          return(out)
+        }
+
+        x_pp <- .self$hal_basis(
+          vars = c(.self$basic_covariates, "node"),
+          DT = train_long,
+          max_interaction = .self$max_degree,
+          knots_per_order = .self$num_knots
+        )
+        if (nrow(x_pp$X) == 0L || ncol(x_pp$X) == 0L) {
+          stop("Empty HAL basis in Learner_hal::private_fit_all_causes")
+        }
+        X_hal <- x_pp$X
+        fit_meta <- x_pp[c("colnames", "meta")]
+        pf <- if (.self$penalize_node_main_effects) {
+          rep(1, ncol(X_hal))
+        } else {
+          1 - grepl("^I\\(\\s*node\\s*==[^)]*\\)$", x_pp$colnames)
+        }
+        pf_all <- rep(1, ncol(X_hal))
+
+        if (identical(.self$backend, "picasso")) {
+          picasso_args <- .self$fit_arguments
+          picasso_args[c("family", "intercept", "method")] <- NULL
+          if (!is.null(picasso_args[["alpha"]])) {
+            if (length(picasso_args$alpha) != 1L ||
+                !isTRUE(picasso_args$alpha == 1)) {
+              stop("The Picasso backend supports Lasso (`alpha = 1`) only.")
+            }
+            picasso_args[["alpha"]] <- NULL
+          }
+          if (!is.null(picasso_args[["penalty.factor"]])) {
+            stop("The Picasso backend does not support `penalty.factor`.")
+          }
+          if (!is.null(picasso_args[["thresh"]]) &&
+              is.null(picasso_args[["prec"]])) {
+            picasso_args[["prec"]] <- picasso_args[["thresh"]]
+          }
+          picasso_args[["thresh"]] <- NULL
+          if (!is.null(picasso_args[["maxit"]]) &&
+              is.null(picasso_args[["max.ite"]])) {
+            picasso_args[["max.ite"]] <- picasso_args[["maxit"]]
+          }
+          picasso_args[["maxit"]] <- NULL
+          if (.self$cross_validation && !is.na(.self$maxit_prefit) &&
+              is.null(picasso_args[["max.ite"]])) {
+            picasso_args[["max.ite"]] <- .self$maxit_prefit
+          }
+          X_picasso <- as.matrix(X_hal)
+          storage.mode(X_picasso) <- "double"
+
+          for (ii in seq_len(n_causes)) {
+            out[[ii]] <- tryCatch({
+              fit_obj <- suppressWarnings(do.call(
+                if (.self$cross_validation) {
+                  picasso::cv.picasso
+                } else {
+                  picasso::picasso
+                },
+                c(list(
+                  X = X_picasso, Y = as.numeric(y_mat[, ii]),
+                  family = "poisson", method = "l1",
+                  intercept = .self$intercept, offset = offset
+                ), picasso_args)
+              ))
+              if (.self$cross_validation) {
+                if (length(fit_obj$lambda.min) != 1L ||
+                    !is.finite(fit_obj$lambda.min)) {
+                  stop("Cross-validated Picasso fit did not select a lambda.")
+                }
+                .self$lambda_opt <- as.numeric(fit_obj$lambda.min)
+              } else {
+                fit_obj$selected_lambda <- tail(fit_obj$lambda, 1L)
+              }
+              attach_psl_fit_meta(fit_obj, fit_meta)
+            }, error = function(e) {
+              make_failed_fit(paste0(
+                "Picasso failed in Learner_hal::private_fit_all_causes for cause ",
+                causes[ii], ": ", conditionMessage(e)
+              ))
+            })
+          }
+
+        } else if (.self$cross_validation) {
 
           prefit_args <- .self$fit_arguments
 
@@ -1898,6 +2151,52 @@ Learner_hal <- setRefClass(
         labels = node_labels
       )]
 
+      if (identical(.self$backend, "hal9001")) {
+        encoded <- list()
+        for (variable in names(fit_meta$encoding)) {
+          value <- pred_grid[[variable]]
+          variable_encoding <- fit_meta$encoding[[variable]]
+          if (identical(variable_encoding$type, "factor")) {
+            value <- factor(value, levels = variable_encoding$levels)
+            if (anyNA(value)) {
+              return(rep(NA_real_, n_expanded))
+            }
+            if (length(variable_encoding$levels) > 1L) {
+              for (level in variable_encoding$levels[-1L]) {
+                column_name <- paste0(variable, "_", make.names(level))
+                encoded[[column_name]] <- as.numeric(value == level)
+              }
+            }
+          } else {
+            encoded[[variable]] <- as.numeric(value)
+          }
+        }
+        X_new <- do.call(cbind, encoded)
+        if (is.null(dim(X_new))) X_new <- matrix(X_new, ncol = 1L)
+        storage.mode(X_new) <- "double"
+        X_new <- try(
+          X_new[, fit_meta$encoded_names, drop = FALSE],
+          silent = TRUE
+        )
+        if (inherits(X_new, "try-error")) {
+          return(rep(NA_real_, n_expanded))
+        }
+        out <- try(stats::predict(
+          model,
+          new_data = X_new,
+          offset = rep(0, nrow(X_new)),
+          type = "response",
+          ...
+        ), silent = TRUE)
+        if (inherits(out, "try-error")) {
+          return(rep(NA_real_, n_expanded))
+        }
+        out <- as.numeric(out)
+        if (length(out) != n_expanded) {
+          return(rep(NA_real_, n_expanded))
+        }
+        return(out)
+      }
 
       X_new <- try(
         .self$hal_prepare_new(pred_grid, fit_meta),
@@ -1910,6 +2209,40 @@ Learner_hal <- setRefClass(
 
       if (is.null(X_new) || nrow(X_new) == 0L || ncol(X_new) == 0L) {
         return(rep(NA_real_, n_expanded))
+      }
+
+      if (identical(.self$backend, "picasso")) {
+        X_new <- as.matrix(X_new)
+        storage.mode(X_new) <- "double"
+        dots <- list(...)
+        prediction_model <- model
+        if (inherits(model, "cv.picasso") &&
+            is.numeric(dots[["s"]]) && length(dots[["s"]]) == 1L) {
+          prediction_model <- model$picasso.fit
+        }
+        pred_args <- list(
+          object = prediction_model,
+          newdata = X_new,
+          type = "response",
+          newoffset = rep(0, nrow(X_new))
+        )
+        if (inherits(model, "cv.picasso") && is.null(dots[["s"]])) {
+          pred_args[["s"]] <- "lambda.min"
+        }
+        if (!inherits(model, "cv.picasso") && is.null(dots[["s"]]) &&
+            length(model$selected_lambda) == 1L &&
+            is.finite(model$selected_lambda)) {
+          pred_args[["s"]] <- model$selected_lambda
+        }
+        out <- try(do.call(stats::predict, c(pred_args, dots)), silent = TRUE)
+        if (inherits(out, "try-error")) {
+          return(rep(NA_real_, n_expanded))
+        }
+        out <- as.numeric(out)
+        if (length(out) != n_expanded) {
+          return(rep(NA_real_, n_expanded))
+        }
+        return(out)
       }
 
       pred_args <- list(

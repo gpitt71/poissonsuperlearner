@@ -17,7 +17,8 @@ directly by users}.
 
 \strong{Wrapper role:} this class provides a piecewise-constant hazard wrapper around
 a HAL-style indicator-basis construction, estimated by L1-penalized Poisson
-regression using a \code{glmnet} backend. The package-specific contribution is to
+regression using a selectable \code{glmnet}, \code{hal9001}, or \code{picasso} backend. The
+package-specific contribution is to
 (i) construct the long-format Poisson representation with offsets for time at
 risk, (ii) generate indicator bases compatible with piecewise hazards, and
 (iii) forward backend fitting arguments supplied via \code{...}.
@@ -78,7 +79,13 @@ If \code{max_degree >= 2}, the learner additionally includes interaction bases s
 \item{\code{num_knots}}{Controls the number of cutpoints per covariate used for indicator bases.}
 \item{\code{max_degree}}{Maximum interaction order included in the basis expansion.}
 \item{\code{intercept}}{Whether the backend penalized regression includes an intercept term.}
-\item{\code{cross_validation}}{If \code{TRUE}, selects the penalty level using \code{glmnet::cv.glmnet}.}
+\item{\code{cross_validation}}{If \code{TRUE}, asks the selected backend to choose
+the penalty level by cross-validation.}
+\item{\code{backend}}{Model-fitting backend. \code{"glmnet"} uses the package's
+precomputed sparse HAL basis, \code{"picasso"} uses the plain CRAN Picasso
+fitter, and \code{"hal9001"} passes the encoded
+covariates directly to \code{hal9001::fit_hal()}, which constructs its own
+basis internally.}
 \item{\code{maxit_prefit}}{Optional \code{maxit} value used for the initial HAL
 backend fit. Leave as \code{NA} to use the backend default.}
 \item{\code{penalize_node_main_effects}}{Whether the node main-effect basis
@@ -86,8 +93,8 @@ columns receive the same L1 penalty as all other HAL basis columns.
 The default preserves the original HAL behavior. Set this to \code{TRUE}
 when comparing against a backend, such as PICASSO, that cannot exempt
 individual columns from penalization.}
-\item{\code{fit_arguments}}{Additional arguments forwarded to the \code{glmnet} backend
-(e.g. \code{nfolds}).}
+\item{\code{fit_arguments}}{Additional arguments forwarded to the selected
+backend fitter (e.g. \code{nfolds}).}
 }
 }
 
@@ -95,7 +102,8 @@ individual columns from penalization.}
 
 \describe{
 \item{\code{covariates} (\code{character})}{Names of covariate columns used in the basis.}
-\item{\code{cross_validation} (\code{logical})}{Whether to use \code{cv.glmnet} to select the penalty.}
+\item{\code{cross_validation} (\code{logical})}{Whether to use the backend's
+cross-validation procedure to select the penalty.}
 \item{\code{intercept} (\code{logical})}{Backend intercept flag.}
 \item{\code{max_degree} (\code{integer})}{Maximum interaction order.}
 \item{\code{num_knots} (\code{numeric})}{Knots used for basis construction.}
@@ -104,7 +112,10 @@ individual columns from penalization.}
 HAL backend fit.}
 \item{\code{penalize_node_main_effects} (\code{logical})}{Whether node main effects
 are penalized.}
-\item{\code{fit_arguments} (\code{list})}{Extra backend arguments forwarded to \code{glmnet}.}
+\item{\code{fit_arguments} (\code{list})}{Extra arguments forwarded to the selected
+backend.}
+\item{\code{backend} (\code{character})}{One of \code{"glmnet"}, \code{"hal9001"}, or
+\code{"picasso"}.}
 }
 }
 
@@ -121,6 +132,7 @@ are penalized.}
 }
 
 \examples{
-lrn <- Learner_hal(covariates = c("age", "sex"), max_degree = 2L, num_knots = c(10L, 5L))
+lrn <- Learner_hal(covariates = c("age", "sex"), max_degree = 2L,
+                   num_knots = c(10L, 5L), backend = "glmnet")
 
 }
