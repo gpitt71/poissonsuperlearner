@@ -1,5 +1,9 @@
 /_targets_hal_fitters/
 /_targets_hal_fitters_smoke/
+/_targets_hal_fitters_small/
+/_targets_hal_fitters_small_smoke/
 /logs/
 /results/
 /results-smoke/
+/results-small/
+/results-small-smoke/

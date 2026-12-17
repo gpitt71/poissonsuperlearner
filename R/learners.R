@@ -701,7 +701,8 @@ Learner_glmnet <- setRefClass(
 #'
 #' **Wrapper role:** this class provides a piecewise-constant hazard wrapper around
 #' a HAL-style indicator-basis construction, estimated by L1-penalized Poisson
-#' regression using a selectable `glmnet`, `hal9001`, or `picasso` backend. The
+#' regression using a selectable `glmnet`, `tokglmnet`, `hal9001`, or `picasso`
+#' backend. The
 #' package-specific contribution is to
 #' (i) construct the long-format Poisson representation with offsets for time at
 #' risk, (ii) generate indicator bases compatible with piecewise hazards, and
@@ -760,7 +761,9 @@ Learner_glmnet <- setRefClass(
 #'   \item{`cross_validation`}{If `TRUE`, asks the selected backend to choose
 #'     the penalty level by cross-validation.}
 #'   \item{`backend`}{Model-fitting backend. `"glmnet"` uses the package's
-#'     precomputed sparse HAL basis, `"picasso"` uses the plain CRAN Picasso
+#'     precomputed sparse HAL basis, `"tokglmnet"` evaluates the same basis
+#'     directly from tokens without constructing a design matrix,
+#'     `"picasso"` uses the plain CRAN Picasso
 #'     fitter, and `"hal9001"` passes the encoded
 #'     covariates directly to `hal9001::fit_hal()`, which constructs its own
 #'     basis internally.}
@@ -790,8 +793,8 @@ Learner_glmnet <- setRefClass(
 #'     are penalized.}
 #'   \item{`fit_arguments` (`list`)}{Extra arguments forwarded to the selected
 #'     backend.}
-#'   \item{`backend` (`character`)}{One of `"glmnet"`, `"hal9001"`, or
-#'     `"picasso"`.}
+#'   \item{`backend` (`character`)}{One of `"glmnet"`, `"tokglmnet"`,
+#'     `"hal9001"`, or `"picasso"`.}
 #' }
 #'
 #' @section Methods (internal learner interface):
@@ -835,7 +838,7 @@ Learner_hal <- setRefClass(
                           maxit_prefit = NA_real_,
                           penalize_node_main_effects = FALSE,
                           num_knots = c(10L, 5L),
-                          backend = c("glmnet", "hal9001", "picasso"),
+                          backend = c("glmnet", "tokglmnet", "hal9001", "picasso"),
                           ...) {
 
       backend_use <- match.arg(backend)
@@ -909,6 +912,7 @@ Learner_hal <- setRefClass(
       .self$learner <- switch(
         .self$backend,
         glmnet = if (.self$cross_validation) glmnet::cv.glmnet else glmnet::glmnet,
+        tokglmnet = if (.self$cross_validation) cv.tokglmnet else tokglmnet,
         hal9001 = hal9001::fit_hal,
         picasso = {
           if (!requireNamespace("picasso", quietly = TRUE)) {
@@ -1500,6 +1504,38 @@ Learner_hal <- setRefClass(
           )))
         }
 
+        if (identical(.self$backend, "tokglmnet")) {
+          tokens <- tokglmnet_basis(
+            train_d, c(.self$basic_covariates, "node"),
+            .self$max_degree, .self$num_knots
+          )
+          penalty_factor <- if (.self$penalize_node_main_effects) {
+            rep(1, tokens$ncol)
+          } else tokens$default_penalty_factor
+          tok_args <- .self$fit_arguments
+          tok_args[c("family", "intercept", "penalty.factor")] <- NULL
+          if (.self$cross_validation && !is.na(.self$maxit_prefit)) {
+            tok_args[["maxit"]] <- .self$maxit_prefit
+          }
+          fit_obj <- do.call(
+            if (.self$cross_validation) cv.tokglmnet else tokglmnet,
+            c(list(
+            x = tokens,
+            y = as.numeric(train_d[["deltaij"]]),
+            offset = log(train_d[["tij"]]),
+            penalty.factor = penalty_factor,
+            intercept = .self$intercept
+          ), tok_args))
+          if (.self$cross_validation) {
+            if (length(fit_obj$lambda.min) != 1L ||
+                !is.finite(fit_obj$lambda.min)) {
+              return(make_failed_fit("cv.tokglmnet failed in Learner_hal::private_fit"))
+            }
+            .self$lambda_opt <- as.numeric(fit_obj$lambda.min)
+          }
+          return(attach_psl_fit_meta(fit_obj, list(backend = "tokglmnet")))
+        }
+
         x_pp <- .self$hal_basis(
           vars = c(.self$basic_covariates, "node"),
           DT = train_d,
@@ -1872,12 +1908,53 @@ Learner_hal <- setRefClass(
           return(out)
         }
 
+        if (identical(.self$backend, "tokglmnet")) {
+          tokens <- tokglmnet_basis(
+            train_long, c(.self$basic_covariates, "node"),
+            .self$max_degree, .self$num_knots
+          )
+          penalty_factor <- if (.self$penalize_node_main_effects) {
+            rep(1, tokens$ncol)
+          } else tokens$default_penalty_factor
+          tok_args <- .self$fit_arguments
+          tok_args[c("family", "intercept", "penalty.factor")] <- NULL
+          if (.self$cross_validation && !is.na(.self$maxit_prefit)) {
+            tok_args[["maxit"]] <- .self$maxit_prefit
+          }
+          for (ii in seq_len(n_causes)) {
+            out[[ii]] <- tryCatch({
+              fit_obj <- do.call(
+                if (.self$cross_validation) cv.tokglmnet else tokglmnet,
+                c(list(
+                x = tokens,
+                y = as.numeric(y_mat[, ii]),
+                offset = offset,
+                penalty.factor = penalty_factor,
+                intercept = .self$intercept
+              ), tok_args))
+              if (.self$cross_validation &&
+                  (length(fit_obj$lambda.min) != 1L ||
+                   !is.finite(fit_obj$lambda.min))) {
+                stop("Cross-validated tokglmnet fit did not select a lambda.")
+              }
+              attach_psl_fit_meta(fit_obj, list(backend = "tokglmnet"))
+            }, error = function(e) {
+              make_failed_fit(paste0(
+                "tokglmnet failed in Learner_hal::private_fit_all_causes for cause ",
+                causes[ii], ": ", conditionMessage(e)
+              ))
+            })
+          }
+          return(out)
+        }
+
         x_pp <- .self$hal_basis(
           vars = c(.self$basic_covariates, "node"),
           DT = train_long,
           max_interaction = .self$max_degree,
           knots_per_order = .self$num_knots
         )
+
         if (nrow(x_pp$X) == 0L || ncol(x_pp$X) == 0L) {
           stop("Empty HAL basis in Learner_hal::private_fit_all_causes")
         }
@@ -2150,6 +2227,22 @@ Learner_hal <- setRefClass(
         levels = seq_along(grid_nodes),
         labels = node_labels
       )]
+
+      if (identical(.self$backend, "tokglmnet")) {
+        pred_args <- list(
+          object = model,
+          newdata = pred_grid,
+          newoffset = rep(0, nrow(pred_grid)),
+          type = "response"
+        )
+        dots <- list(...)
+        if (is.null(dots[["s"]])) pred_args[["s"]] <- model$selected_lambda
+        out <- try(do.call(predict, c(pred_args, dots)), silent = TRUE)
+        if (inherits(out, "try-error") || length(out) != n_expanded) {
+          return(rep(NA_real_, n_expanded))
+        }
+        return(as.numeric(out))
+      }
 
       if (identical(.self$backend, "hal9001")) {
         encoded <- list()

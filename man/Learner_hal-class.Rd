@@ -17,7 +17,8 @@ directly by users}.
 
 \strong{Wrapper role:} this class provides a piecewise-constant hazard wrapper around
 a HAL-style indicator-basis construction, estimated by L1-penalized Poisson
-regression using a selectable \code{glmnet}, \code{hal9001}, or \code{picasso} backend. The
+regression using a selectable \code{glmnet}, \code{tokglmnet}, \code{hal9001}, or \code{picasso}
+backend. The
 package-specific contribution is to
 (i) construct the long-format Poisson representation with offsets for time at
 risk, (ii) generate indicator bases compatible with piecewise hazards, and
@@ -82,7 +83,9 @@ If \code{max_degree >= 2}, the learner additionally includes interaction bases s
 \item{\code{cross_validation}}{If \code{TRUE}, asks the selected backend to choose
 the penalty level by cross-validation.}
 \item{\code{backend}}{Model-fitting backend. \code{"glmnet"} uses the package's
-precomputed sparse HAL basis, \code{"picasso"} uses the plain CRAN Picasso
+precomputed sparse HAL basis, \code{"tokglmnet"} evaluates the same basis
+directly from tokens without constructing a design matrix,
+\code{"picasso"} uses the plain CRAN Picasso
 fitter, and \code{"hal9001"} passes the encoded
 covariates directly to \code{hal9001::fit_hal()}, which constructs its own
 basis internally.}
@@ -114,8 +117,8 @@ HAL backend fit.}
 are penalized.}
 \item{\code{fit_arguments} (\code{list})}{Extra arguments forwarded to the selected
 backend.}
-\item{\code{backend} (\code{character})}{One of \code{"glmnet"}, \code{"hal9001"}, or
-\code{"picasso"}.}
+\item{\code{backend} (\code{character})}{One of \code{"glmnet"}, \code{"tokglmnet"},
+\code{"hal9001"}, or \code{"picasso"}.}
 }
 }
 

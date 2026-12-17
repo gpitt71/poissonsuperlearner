@@ -28,9 +28,6 @@ benchmark_settings <- function() {
   feature_sets <- list(
     C1 = c("sex", "age", "diabetes_duration"),
     C2 = c(
-      "sex", "age", "diabetes_duration", "value_SBP", "value_LDL"
-    ),
-    C3 = c(
       "sex", "age", "diabetes_duration", "value_SBP", "value_LDL",
       "value_HBA1C", "value_Smoking", "value_Motion",
       "value_Albuminuria", "eGFR"
@@ -38,19 +35,37 @@ benchmark_settings <- function() {
   )
 
   list(
-    sample_sizes = if (smoke) c(60L, 90L) else c(1000L, 3000L, 5000L),
-    replicates = if (smoke) 1:2 else 1:5,
+    sample_sizes = if (smoke) c(60L, 90L) else c(500L, 1000L, 1500L),
+    replicates = if (smoke) 1:2 else 1:3,
     training_seed_base = 100000L,
     fitting_seed_base = 181100L,
     test_seed = 2L,
-    test_size = if (smoke) 60L else 5000L,
+    test_size = if (smoke) 60L else 1000L,
     feature_sets = feature_sets,
-    knot_sets = if (smoke) list(c(3L, 2L)) else list(c(10L, 5L), c(30L, 20L)),
-    backends = c("glmnet", "hal9001", "picasso"),
+    knot_sets = if (smoke) list(c(3L, 2L)) else list(c(10L, 5L), c(20L, 10L)),
+    models = list(
+      list(id = "glmnet_default", backend = "glmnet", arguments = list()),
+      list(
+        id = "glmnet_cheap",
+        backend = "glmnet",
+        arguments = list(lambda.min.ratio = 0.3, nlambda = 50L)
+      ),
+      list(
+        id = "glmnet_picasso_settings",
+        backend = "glmnet",
+        arguments = list(
+          lambda.min.ratio = 0.05,
+          nlambda = 100L,
+          maxit_prefit = 1000L
+        )
+      ),
+      list(id = "hal9001", backend = "hal9001", arguments = list()),
+      list(id = "picasso", backend = "picasso", arguments = list())
+    ),
     cross_validation = !smoke,
     number_of_nodes = if (smoke) 3L else 5L,
-    brier_times = if (smoke) c(1, 2) else c(5, 10),
-    output_directory = if (smoke) "results-smoke" else "results"
+    brier_times = if (smoke) c(1, 2) else 5,
+    output_directory = if (smoke) "results-small-smoke" else "results-small"
   )
 }
 
@@ -131,12 +146,18 @@ scenario_fields <- function(training_data, model_case) {
   )
 }
 
-make_learner <- function(backend, model_case, settings) {
-  poissonsuperlearner::Learner_hal(
-    covariates = model_case$covariates,
-    backend = backend,
-    cross_validation = settings$cross_validation,
-    num_knots = model_case$num_knots
+make_learner <- function(model_spec, model_case, settings) {
+  do.call(
+    poissonsuperlearner::Learner_hal,
+    c(
+      list(
+        covariates = model_case$covariates,
+        backend = model_spec$backend,
+        cross_validation = settings$cross_validation,
+        num_knots = model_case$num_knots
+      ),
+      model_spec$arguments
+    )
   )
 }
 
@@ -148,9 +169,9 @@ failed_fit_reason <- function(fit) {
   }
 }
 
-fit_one_backend <- function(backend, training_data, model_case, settings) {
+fit_one_model <- function(model_spec, training_data, model_case, settings) {
   learner <- tryCatch(
-    make_learner(backend, model_case, settings),
+    make_learner(model_spec, model_case, settings),
     error = function(error) error
   )
   if (inherits(learner, "error")) {
@@ -204,7 +225,8 @@ empty_failures <- function() {
   data.frame(
     scenario_id = character(), feature_set = character(), sample_size = integer(),
     replicate = integer(), training_seed = integer(), num_knots = character(),
-    backend = character(), stage = character(), reason = character(),
+    model = character(), backend = character(), stage = character(),
+    reason = character(),
     stringsAsFactors = FALSE
   )
 }
@@ -213,16 +235,18 @@ empty_brier <- function() {
   data.frame(
     scenario_id = character(), feature_set = character(), sample_size = integer(),
     replicate = integer(), training_seed = integer(), num_knots = character(),
-    backend = character(), evaluation_time = numeric(), brier_score = numeric(),
+    model = character(), backend = character(), evaluation_time = numeric(),
+    brier_score = numeric(),
     stringsAsFactors = FALSE
   )
 }
 
-failure_row <- function(fields, backend, stage, reason) {
+failure_row <- function(fields, model_spec, stage, reason) {
   cbind(
     fields,
     data.frame(
-      backend = backend,
+      model = model_spec$id,
+      backend = model_spec$backend,
       stage = stage,
       reason = reason,
       stringsAsFactors = FALSE
@@ -230,7 +254,7 @@ failure_row <- function(fields, backend, stage, reason) {
   )
 }
 
-extract_brier <- function(score, backends, expected_times, fields) {
+extract_brier <- function(score, model_specs, expected_times, fields) {
   scores <- as.data.frame(score$Brier$score)
   model_column <- names(scores)[tolower(names(scores)) == "model"]
   brier_column <- names(scores)[tolower(names(scores)) == "brier"]
@@ -240,13 +264,18 @@ extract_brier <- function(score, backends, expected_times, fields) {
     stop("Unexpected Brier score table returned by riskRegression::Score().")
   }
 
-  rows <- lapply(backends, function(backend) {
-    selected <- scores[as.character(scores[[model_column]]) == backend, , drop = FALSE]
+  rows <- lapply(model_specs, function(model_spec) {
+    selected <- scores[
+      as.character(scores[[model_column]]) == model_spec$id,
+      ,
+      drop = FALSE
+    ]
     if (nrow(selected) != length(expected_times)) {
-      stop("Incomplete Brier scores for backend ", backend, ".")
+      stop("Incomplete Brier scores for model ", model_spec$id, ".")
     }
     values <- data.frame(
-      backend = backend,
+      model = model_spec$id,
+      backend = model_spec$backend,
       evaluation_time = as.numeric(selected[[time_column]]),
       brier_score = as.numeric(selected[[brier_column]]),
       stringsAsFactors = FALSE
@@ -254,16 +283,17 @@ extract_brier <- function(score, backends, expected_times, fields) {
     values <- values[order(values$evaluation_time), , drop = FALSE]
     if (!setequal(values$evaluation_time, expected_times) ||
         any(!is.finite(values$brier_score))) {
-      stop("Invalid Brier scores for backend ", backend, ".")
+      stop("Invalid Brier scores for model ", model_spec$id, ".")
     }
     cbind(fields[rep(1L, nrow(values)), , drop = FALSE], values)
   })
   do.call(rbind, rows)
 }
 
-score_fits <- function(fits, test_data, settings, fields) {
+score_fits <- function(fits, model_specs, test_data, settings, fields) {
   available <- !vapply(fits, is.null, logical(1))
   fits <- fits[available]
+  model_specs <- model_specs[available]
   if (!length(fits)) {
     return(list(brier = empty_brier(), failures = empty_failures()))
   }
@@ -280,19 +310,19 @@ score_fits <- function(fits, test_data, settings, fields) {
     error = function(error) error
   )
   if (inherits(score, "error")) {
-    failures <- do.call(rbind, lapply(names(fits), function(backend) {
-      failure_row(fields, backend, "Score", conditionMessage(score))
+    failures <- do.call(rbind, lapply(model_specs, function(model_spec) {
+      failure_row(fields, model_spec, "Score", conditionMessage(score))
     }))
     return(list(brier = empty_brier(), failures = failures))
   }
 
   brier <- tryCatch(
-    extract_brier(score, names(fits), settings$brier_times, fields),
+    extract_brier(score, model_specs, settings$brier_times, fields),
     error = function(error) error
   )
   if (inherits(brier, "error")) {
-    failures <- do.call(rbind, lapply(names(fits), function(backend) {
-      failure_row(fields, backend, "Score", conditionMessage(brier))
+    failures <- do.call(rbind, lapply(model_specs, function(model_spec) {
+      failure_row(fields, model_spec, "Score", conditionMessage(brier))
     }))
     return(list(brier = empty_brier(), failures = failures))
   }
@@ -303,21 +333,23 @@ run_comparison_branch <- function(training_data, model_case, test_data, settings
   fields <- scenario_fields(training_data, model_case)
   cat("Starting granular comparison:", fields$scenario_id, "\n")
 
-  attempts <- setNames(lapply(settings$backends, function(backend) {
-    fit_one_backend(backend, training_data, model_case, settings)
-  }), settings$backends)
+  model_ids <- vapply(settings$models, `[[`, character(1), "id")
+  attempts <- setNames(lapply(settings$models, function(model_spec) {
+    fit_one_model(model_spec, training_data, model_case, settings)
+  }), model_ids)
 
   timing_matrix <- vapply(
     attempts,
     function(attempt) attempt$timing[c("user.self", "sys.self", "elapsed")],
     numeric(3)
   )
-  timings <- do.call(rbind, lapply(settings$backends, function(backend) {
-    attempt <- attempts[[backend]]
+  timings <- do.call(rbind, lapply(settings$models, function(model_spec) {
+    attempt <- attempts[[model_spec$id]]
     cbind(
       fields,
       data.frame(
-        backend = backend,
+        model = model_spec$id,
+        backend = model_spec$backend,
         user_seconds = unname(attempt$timing[["user.self"]]),
         system_seconds = unname(attempt$timing[["sys.self"]]),
         elapsed_seconds = unname(attempt$timing[["elapsed"]]),
@@ -327,15 +359,15 @@ run_comparison_branch <- function(training_data, model_case, test_data, settings
     )
   }))
 
-  fit_failures <- do.call(rbind, lapply(settings$backends, function(backend) {
-    attempt <- attempts[[backend]]
+  fit_failures <- do.call(rbind, lapply(settings$models, function(model_spec) {
+    attempt <- attempts[[model_spec$id]]
     if (is.null(attempt$error)) return(NULL)
-    failure_row(fields, backend, attempt$stage, attempt$error)
+    failure_row(fields, model_spec, attempt$stage, attempt$error)
   }))
   if (is.null(fit_failures)) fit_failures <- empty_failures()
 
-  fits <- setNames(lapply(attempts, `[[`, "fit"), settings$backends)
-  scored <- score_fits(fits, test_data, settings, fields)
+  fits <- setNames(lapply(attempts, `[[`, "fit"), model_ids)
+  scored <- score_fits(fits, settings$models, test_data, settings, fields)
   failures <- rbind(fit_failures, scored$failures)
   rownames(timings) <- NULL
   rownames(failures) <- NULL
@@ -343,7 +375,9 @@ run_comparison_branch <- function(training_data, model_case, test_data, settings
 
   # Required end-of-run timing printout. Rows are user.self, sys.self, elapsed.
   print(data.frame(
-    glmnet = timing_matrix[, "glmnet"],
+    glmnet_default = timing_matrix[, "glmnet_default"],
+    glmnet_cheap = timing_matrix[, "glmnet_cheap"],
+    glmnet_picasso_settings = timing_matrix[, "glmnet_picasso_settings"],
     hal9001 = timing_matrix[, "hal9001"],
     picasso = timing_matrix[, "picasso"]
   ))
@@ -365,7 +399,7 @@ combine_component <- function(results, component) {
 }
 
 summarise_results <- function(timings, brier) {
-  keys <- c("feature_set", "sample_size", "num_knots", "backend")
+  keys <- c("feature_set", "sample_size", "num_knots", "model", "backend")
   groups <- unique(timings[keys])
   groups <- groups[do.call(order, groups), , drop = FALSE]
 
@@ -420,24 +454,25 @@ validate_results <- function(timings, brier, failures, summary, settings) {
   expected_scenarios <- length(settings$sample_sizes) *
     length(settings$replicates) * length(settings$feature_sets) *
     length(settings$knot_sets)
-  expected_fits <- expected_scenarios * length(settings$backends)
+  model_ids <- vapply(settings$models, `[[`, character(1), "id")
+  expected_fits <- expected_scenarios * length(settings$models)
   expected_summary_rows <- length(settings$sample_sizes) *
     length(settings$feature_sets) * length(settings$knot_sets) *
-    length(settings$backends)
-  timing_keys <- paste(timings$scenario_id, timings$backend, sep = "::")
+    length(settings$models)
+  timing_keys <- paste(timings$scenario_id, timings$model, sep = "::")
   brier_keys <- paste(
-    brier$scenario_id, brier$backend, brier$evaluation_time, sep = "::"
+    brier$scenario_id, brier$model, brier$evaluation_time, sep = "::"
   )
-  failure_keys <- paste(failures$scenario_id, failures$backend, sep = "::")
+  failure_keys <- paste(failures$scenario_id, failures$model, sep = "::")
   successful_keys <- timing_keys[timings$fit_status == "success"]
-  scored_keys <- unique(paste(brier$scenario_id, brier$backend, sep = "::"))
+  scored_keys <- unique(paste(brier$scenario_id, brier$model, sep = "::"))
 
   stopifnot(
     nrow(timings) == expected_fits,
     length(unique(timings$scenario_id)) == expected_scenarios,
     !anyDuplicated(timing_keys),
     !anyDuplicated(brier_keys),
-    all(timings$backend %in% settings$backends),
+    all(timings$model %in% model_ids),
     all(timings$fit_status %in% c("success", "failure")),
     all(timings$sample_size %in% settings$sample_sizes),
     all(timings$replicate %in% settings$replicates),

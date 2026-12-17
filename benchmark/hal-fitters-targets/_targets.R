@@ -16,8 +16,8 @@ if (use_slurm) {
   dir.create("logs/slurm-scripts", recursive = TRUE, showWarnings = FALSE)
 
   controller <- crew.cluster::crew_controller_slurm(
-    name = "hal_fitters",
-    workers = env_integer("HAL_FITTERS_WORKERS", 4L),
+    name = "hal_fitters_small",
+    workers = env_integer("HAL_FITTERS_WORKERS", 8L),
     tls = crew::crew_tls(mode = "none"),
     seconds_launch = env_number("HAL_FITTERS_SECONDS_LAUNCH", 604800),
     seconds_idle = env_number("HAL_FITTERS_SECONDS_IDLE", 600),

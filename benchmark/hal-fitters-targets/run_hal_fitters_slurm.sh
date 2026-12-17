@@ -8,7 +8,7 @@ command -v Rscript >/dev/null 2>&1 || {
 }
 
 mkdir -p logs logs/slurm logs/slurm-scripts
-log_file="logs/controller-hal-fitters.log"
+log_file="logs/controller-hal-fitters-small.log"
 if [[ -s "$log_file" ]]; then
   mv "$log_file" "${log_file}.$(date +%Y%m%d_%H%M%S)"
 fi
@@ -16,7 +16,7 @@ exec > >(tee "$log_file") 2>&1
 
 export HAL_FITTERS_SMOKE=false
 export HAL_FITTERS_USE_SLURM=true
-export HAL_FITTERS_WORKERS="${HAL_FITTERS_WORKERS:-4}"
+export HAL_FITTERS_WORKERS="${HAL_FITTERS_WORKERS:-8}"
 export HAL_FITTERS_MEMORY_GB="${HAL_FITTERS_MEMORY_GB:-8}"
 export HAL_FITTERS_PARTITION="${HAL_FITTERS_PARTITION:-long}"
 export HAL_FITTERS_WORKER_TIME_MINUTES="${HAL_FITTERS_WORKER_TIME_MINUTES:-10080}"
@@ -38,9 +38,9 @@ printf 'Host: %s\nPartition: %s\nWorkers: %s\nMemory per worker: %s GB\n' \
   "$HAL_FITTERS_WORKERS" "$HAL_FITTERS_MEMORY_GB"
 
 Rscript -e '
-targets::tar_make(script = "_targets.R", store = "_targets_hal_fitters")
-validated <- targets::tar_read(validated, store = "_targets_hal_fitters")
-summary <- targets::tar_read(summary_results, store = "_targets_hal_fitters")
+targets::tar_make(script = "_targets.R", store = "_targets_hal_fitters_small")
+validated <- targets::tar_read(validated, store = "_targets_hal_fitters_small")
+summary <- targets::tar_read(summary_results, store = "_targets_hal_fitters_small")
 stopifnot(isTRUE(validated))
 print(summary, row.names = FALSE)
 cat("HAL FITTER COMPARISON VALIDATED\n")
