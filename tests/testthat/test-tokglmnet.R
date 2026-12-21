@@ -24,6 +24,45 @@ test_that("token basis exactly matches Learner_hal column enumeration", {
   expect_false(any(vapply(token_basis, inherits, logical(1), "Matrix")))
 })
 
+test_that("categorical binary grids equal explicit HAL column sums", {
+  set.seed(1121)
+  n <- 120L
+  data <- data.frame(
+    c2 = factor(sample(letters[1:2], n, TRUE)),
+    c4 = factor(sample(LETTERS[1:4], n, TRUE)),
+    c7 = factor(sample(paste0("l", 1:7), n, TRUE)),
+    node = factor(sample(paste0("n", 1:5), n, TRUE),
+                  levels = paste0("n", 1:5))
+  )
+  variables <- names(data)
+  learner <- Learner_hal(
+    variables[-length(variables)], backend = "glmnet",
+    cross_validation = FALSE, max_degree = 2L,
+    num_knots = c(5L, 3L), standardize = FALSE
+  )
+  matrix_basis <- learner$hal_basis(
+    variables, data.table::as.data.table(data), 2L, c(5L, 3L)
+  )
+  tokens <- tokglmnet_basis(data, variables, 2L, c(5L, 3L))
+  weights <- runif(n, 0.1, 2)
+  signal <- rnorm(n)
+  sums <- hal_token_sums_cached_cpp(
+    tokens$index, tokens$numeric_data, tokens$cat_data, weights, signal
+  )
+  explicit <- as.matrix(matrix_basis$X)
+  expect_identical(tokens$colnames, matrix_basis$colnames)
+  expect_equal(
+    as.numeric(sums$curvature),
+    as.numeric(crossprod(explicit, weights)) / n,
+    tolerance = 1e-14
+  )
+  expect_equal(
+    as.numeric(sums$gradient),
+    as.numeric(crossprod(explicit, signal)) / n,
+    tolerance = 1e-14
+  )
+})
+
 test_that("tokglmnet agrees with glmnet for a supplied weighted path", {
   skip_if_not_installed("glmnet")
   set.seed(12)

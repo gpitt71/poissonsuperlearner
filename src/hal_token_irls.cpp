@@ -182,6 +182,7 @@ struct Prepared {
  std::vector<std::vector<Token>> tokens;
  std::vector<std::vector<int>> num_sorted;
  std::vector<std::map<int,std::vector<int>>> categories;
+ std::vector<int> category_dims;
  std::map<std::pair<int,int>,PairIndex> pairs;
  std::vector<std::vector<int>> group_cols;
  std::vector<int> group_type, group_v1, group_v2;
@@ -203,6 +204,7 @@ SEXP hal_token_index_cpp(NumericMatrix numeric_data, IntegerMatrix cat_data,
  auto *P=new Prepared();
  XPtr<Prepared> ptr(P,true);
  P->n=n;P->p=p;P->tokens.resize(p);P->num_sorted.resize(d);P->categories.resize(d);
+ P->category_dims.resize(d,0);
  std::map<std::string,int> keys;
  for(int j=0;j<p;++j){
   const int begin=token_offsets[j],end=token_offsets[j+1];
@@ -242,6 +244,7 @@ SEXP hal_token_index_cpp(NumericMatrix numeric_data, IntegerMatrix cat_data,
    const int c=cat_data(i,v);if(c!=NA_INTEGER)P->categories[v][c].push_back(i);
   }
   std::sort(ord.begin(),ord.end(),[&](int i,int k){return numeric_data(i,v)>numeric_data(k,v);});
+  if(!P->categories[v].empty())P->category_dims[v]=P->categories[v].rbegin()->first+1;
  }
  // Cache numeric descending rows per categorical level for mixed interaction groups.
  for(size_t g=0;g<P->group_cols.size();++g)if(P->group_type[g]==3){
@@ -329,6 +332,7 @@ double hal_token_index_bytes_cpp(SEXP index){
  for(const auto &z:P->tokens)bytes+=sizeof(std::vector<Token>)+z.capacity()*sizeof(Token);
  for(const auto &z:P->num_sorted)bytes+=sizeof(std::vector<int>)+z.capacity()*sizeof(int);
  for(const auto &m:P->categories)for(const auto &z:m)bytes+=sizeof(z)+z.second.capacity()*sizeof(int);
+ bytes+=P->category_dims.capacity()*sizeof(int);
  for(const auto &z:P->pairs)bytes+=sizeof(z)+z.second.rows.capacity()*sizeof(int)+
    z.second.ranks.capacity()*sizeof(int)+z.second.values.capacity()*sizeof(double);
  for(const auto &z:P->triples){
@@ -359,11 +363,21 @@ List hal_token_sums_cached_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatr
     if(it!=P->categories[va].end())for(int i:it->second){w+=weights[i];s+=signal[i];}
     curvature[j]=w*inv;gradient[j]=s*inv;}
   }else if(type==2){
-   std::map<std::pair<int,int>,std::pair<double,double>> sums;
-   for(int i=0;i<n;++i){int a=cat_data(i,va),b=cat_data(i,vb);if(a!=NA_INTEGER&&b!=NA_INTEGER){
-    auto &z=sums[std::make_pair(a,b)];z.first+=weights[i];z.second+=signal[i];}}
-   for(int j:js){auto it=sums.find(std::make_pair(P->tokens[j][0].level,P->tokens[j][1].level));
-    if(it!=sums.end()){curvature[j]=it->second.first*inv;gradient[j]=it->second.second*inv;}}
+   // A factor level indicator is exactly a one-hot binary threshold at one.
+   // Aggregate the pair of factor codes into a temporary dense grid, avoiding
+   // both a one-hot design matrix and an ordered-map lookup for every row.
+   const int da=P->category_dims[va],db=P->category_dims[vb];
+   const size_t cells=static_cast<size_t>(da)*db;
+   std::vector<double> wsum(cells,0.0),ssum(cells,0.0);
+   for(int i=0;i<n;++i){int a=cat_data(i,va),b=cat_data(i,vb);
+    if(a!=NA_INTEGER&&b!=NA_INTEGER&&a>=0&&a<da&&b>=0&&b<db){
+     size_t cell=static_cast<size_t>(a)*db+b;
+     wsum[cell]+=weights[i];ssum[cell]+=signal[i];
+   }}
+   for(int j:js){int a=P->tokens[j][0].level,b=P->tokens[j][1].level;
+    size_t cell=static_cast<size_t>(a)*db+b;
+    curvature[j]=wsum[cell]*inv;gradient[j]=ssum[cell]*inv;
+   }
   }else if(type==3){
    const bool first_num=P->tokens[js[0]][0].kind==0;int nv=first_num?va:vb;
    // Iterate the pre-sorted numeric ordering, selecting only the category of interest.
