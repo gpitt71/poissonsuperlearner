@@ -61,6 +61,23 @@ test_that("categorical binary grids equal explicit HAL column sums", {
     as.numeric(crossprod(explicit, signal)) / n,
     tolerance = 1e-14
   )
+
+  # A training fold can omit the highest factor levels from either axis.
+  rows <- data$c2 != "b" & data$c4 != "d"
+  fold <- tokglmnet_subset_basis(tokens, rows)
+  sums <- hal_token_sums_cached_cpp(
+    fold$index, fold$numeric_data, fold$cat_data, weights[rows], signal[rows]
+  )
+  expect_equal(
+    as.numeric(sums$curvature),
+    as.numeric(crossprod(explicit[rows, , drop = FALSE], weights[rows])) / sum(rows),
+    tolerance = 1e-14
+  )
+  expect_equal(
+    as.numeric(sums$gradient),
+    as.numeric(crossprod(explicit[rows, , drop = FALSE], signal[rows])) / sum(rows),
+    tolerance = 1e-14
+  )
 })
 
 test_that("tokglmnet agrees with glmnet for a supplied weighted path", {
@@ -115,6 +132,26 @@ test_that("tokglmnet agrees with glmnet for a supplied weighted path", {
   expect_lt(tail(token_fit$max_kkt, 1), 5e-6)
   expect_equal(token_fit$npasses, reference$npasses)
   expect_true(tail(token_fit$converged, 1))
+})
+
+test_that("tokglmnet recovers from an overflowing Poisson IRLS step", {
+  data <- data.frame(group = factor(rep(c("baseline", "rare"), each = 10L)))
+  rare <- data$group == "rare"
+  offset <- ifelse(rare, -14, 0)
+  y <- as.numeric(rare)
+  lambda <- 0.05
+  tokens <- tokglmnet_basis(data, "group", 1L, 2L)
+
+  fit <- tokglmnet(tokens, y, offset, lambda = lambda, intercept = FALSE,
+                   thresh = 1e-10)
+  expected <- ifelse(rare, 1 - nrow(data) * lambda / sum(rare), 1)
+
+  expect_identical(fit$jerr, 0L)
+  expect_gt(fit$irls_backtracks[[1L]], 0L)
+  expect_equal(
+    as.numeric(predict(fit, newdata = data, type = "response", newoffset = offset)),
+    expected, tolerance = 1e-5
+  )
 })
 
 test_that("tokglmnet validates unsupported modes and creates an automatic path", {

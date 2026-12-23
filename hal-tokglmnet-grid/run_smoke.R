@@ -19,5 +19,5 @@ validated <- targets::tar_read(
 
 print(summary, row.names = FALSE)
 stopifnot(isTRUE(validated))
+stopifnot(nrow(summary) == 16L)
 cat("LOCAL SMOKE TEST VALIDATED\n")
-

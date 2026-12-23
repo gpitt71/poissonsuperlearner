@@ -375,6 +375,8 @@ List hal_token_sums_cached_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatr
      wsum[cell]+=weights[i];ssum[cell]+=signal[i];
    }}
    for(int j:js){int a=P->tokens[j][0].level,b=P->tokens[j][1].level;
+    // A CV fold keeps the full basis, even when its highest category is absent.
+    if(a<0||a>=da||b<0||b>=db)continue;
     size_t cell=static_cast<size_t>(a)*db+b;
     curvature[j]=wsum[cell]*inv;gradient[j]=ssum[cell]*inv;
    }
@@ -560,7 +562,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
  std::vector<double> pf(p);for(int j=0;j<p;++j)pf[j]=scale*penalty_factor[j];
  for(int k=0;k<lambda.size();++k)if(!std::isfinite(lambda[k])||lambda[k]<0||(k>0&&lambda[k]>lambda[k-1]))stop("Lambda must be finite, nonnegative and decreasing");
  NumericMatrix B(p,lambda.size());NumericVector a0(lambda.size()),objective_path(lambda.size()),loss_path(lambda.size()),pen_path(lambda.size()),kkt_path(lambda.size());
- IntegerVector iterations(lambda.size()),sweeps(lambda.size()),active_size(lambda.size());LogicalVector converged(lambda.size()),cd_converged(lambda.size());
+ IntegerVector iterations(lambda.size()),backtracks(lambda.size()),sweeps(lambda.size()),active_size(lambda.size());LogicalVector converged(lambda.size()),cd_converged(lambda.size());
  NumericMatrix timing(lambda.size(),10);colnames(timing)=CharacterVector::create("irls_update","curvature","coordinate_gradients","residual_updates","active_and_convergence_checks","total","support_construction","inactive_kkt","final_kkt","likelihood");
  NumericMatrix counts(lambda.size(),9);colnames(counts)=CharacterVector::create("support_builds","support_cache_hits","support_rows_scanned","coordinate_visits","coordinate_rows_scanned","inactive_kkt_scans","active_support_entries_peak","cache_rejections","screening_scans");
  IntegerVector strong_candidates(lambda.size()),strong_excluded(lambda.size()),strong_kkt_reentries(lambda.size()),strong_rule_scans(lambda.size());
@@ -662,12 +664,15 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   auto count_eligible=[&](){int total=0;for(unsigned char v:strong_map)total+=v;return total;};
   strong_candidates[kk]=count_eligible();strong_excluded[kk]=p-strong_candidates[kk];
   int reentries=0;
+  auto tic=Clock2::now();
+  double current=likelihood(lam,true);
+  tm_likelihood+=milliseconds(tic);
+  if(!std::isfinite(current))stop("Nonfinite Poisson objective at the start of an IRLS fit");
 
   for(int outer=0;!path_exhausted;++outer){
    if(outer%10==0)checkUserInterrupt();
    std::vector<double> old=beta;double old0=b0;
-   auto tic=Clock2::now();double current=likelihood(lam,true);tm_likelihood+=milliseconds(tic);
-   if(!std::isfinite(current))stop("Nonfinite Poisson objective");
+   tic=Clock2::now();
    for(int i=0;i<n;++i){if(mu[i]==0&&y[i]>0)stop("Underflowed positive-response mean");r[i]=mu[i]>0?(y[i]-mu[i])/mu[i]:-1;}
    tm_irls+=milliseconds(tic);
    std::vector<double> weighted_mu(n);for(int i=0;i<n;++i)
@@ -723,8 +728,27 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
    }
    all_inner=all_inner&&inner_ok;
    if(path_exhausted)break;
-   auto tl=Clock2::now();double final_obj=likelihood(lam,true);tm_likelihood+=milliseconds(tl);
-   if(!std::isfinite(final_obj))stop("Nonfinite Poisson objective");
+   // The accepted likelihood also supplies eta and mu for the next iteration.
+   // Ordinary full steps need one evaluation, and only rejected steps revisit
+   // the active coefficients. Allow roundoff in the objective comparison.
+   tic=Clock2::now();
+   double objective=likelihood(lam,true);
+   const double allowance=64*std::numeric_limits<double>::epsilon()*
+     std::max(1.0,std::abs(current));
+   int halvings=0;
+   while(!std::isfinite(objective)||objective-current>allowance){
+    if(halvings==60)stop("Poisson IRLS step halving could not find a finite descent step");
+    b0=0.5*b0+0.5*old0;
+    for(int j:active_order)beta[j]=0.5*beta[j]+0.5*old[j];
+    objective=likelihood(lam,true);
+    ++halvings;
+   }
+   tm_likelihood+=milliseconds(tic);
+   current=objective;
+   backtracks[kk]+=halvings;
+   iterations[kk]=outer+1;
+   // A reduced step can be small even when far from the WLS solution.
+   if(halvings>0)continue;
 
    // glmnet's IRLS test uses the new intercept weight and the WLS curvature
    // for coefficient changes since setup_wls(). Only after that test passes
@@ -733,7 +757,6 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
    for(int i=0;i<n;++i)new_weight_sum+=obs_weight[i]*mu[i];
    irls_change=new_weight_sum*inv*(b0-old0)*(b0-old0);
    for(int j:active_order){double d=beta[j]-old[j];irls_change=std::max(irls_change,curvature[j]*d*d);}
-   iterations[kk]=outer+1;
    if(irls_change>=convergence_threshold)continue;
 
    tic=Clock2::now();
@@ -759,11 +782,11 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
    if(!added){outer_ok=true;break;}
   }
   if(path_exhausted){failed_index=kk+1;break;}
-  auto tl=Clock2::now();double obj=likelihood(lam,true),pen=0,loss=0;tm_likelihood+=milliseconds(tl);int active=0;
+  double pen=0,loss=0;int active=0;
   for(int j=0;j<p;++j){B(j,kk)=beta[j];pen+=lam*pf[j]*std::abs(beta[j]);if(beta[j]!=0)++active;}
    for(int i=0;i<n;++i)loss+=obs_weight[i]*(mu[i]-y[i]*eta[i]);
   double raw_intercept=b0;if(intercept)for(int j=0;j<p;++j)raw_intercept-=base_mean[j]*beta[j];
-  a0[kk]=raw_intercept;objective_path[kk]=obj;loss_path[kk]=loss*inv;pen_path[kk]=pen;kkt_path[kk]=final_kkt;
+  a0[kk]=raw_intercept;objective_path[kk]=current;loss_path[kk]=loss*inv;pen_path[kk]=pen;kkt_path[kk]=final_kkt;
   // Always report an exact diagnostic KKT residual, including for a fit that
   // exhausted the path-wide pass budget.
   std::vector<double> diagnostic_signal(n);for(int i=0;i<n;++i)diagnostic_signal[i]=obs_weight[i]*(mu[i]-y[i]);
@@ -785,7 +808,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   fitted_count=kk+1;
  }
  return List::create(_["beta"]=B,_["a0"]=a0,_["lambda"]=lambda,_["loss"]=loss_path,_["penalty"]=pen_path,_["objective"]=objective_path,_["max_kkt"]=kkt_path,
-  _["irls_iterations"]=iterations,_["cd_sweeps"]=sweeps,_["active_size"]=active_size,_["converged"]=converged,_["cd_converged"]=cd_converged,_["timing_ms"]=timing,_["profile_counts"]=counts,_["penalty_factor_scale"]=scale,
+  _["irls_iterations"]=iterations,_["irls_backtracks"]=backtracks,_["cd_sweeps"]=sweeps,_["active_size"]=active_size,_["converged"]=converged,_["cd_converged"]=cd_converged,_["timing_ms"]=timing,_["profile_counts"]=counts,_["penalty_factor_scale"]=scale,
   _["strong_candidates"]=strong_candidates,_["strong_excluded"]=strong_excluded,
   _["strong_kkt_reentries"]=strong_kkt_reentries,_["strong_rule_scans"]=strong_rule_scans,
   _["n_fitted"]=fitted_count,_["npasses"]=global_passes,

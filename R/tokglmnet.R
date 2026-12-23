@@ -297,7 +297,7 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
   if (n_fitted < length(fit$lambda)) {
     path_vectors <- c(
       "a0", "lambda", "loss", "penalty", "objective", "max_kkt",
-      "irls_iterations", "cd_sweeps", "active_size", "converged",
+      "irls_iterations", "irls_backtracks", "cd_sweeps", "active_size", "converged",
       "cd_converged", "strong_candidates", "strong_excluded",
       "strong_kkt_reentries", "strong_rule_scans"
     )
@@ -335,7 +335,7 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
     if (keep_length < length(fit$lambda)) {
       path_vectors <- c(
         "a0", "lambda", "loss", "penalty", "objective", "max_kkt",
-        "irls_iterations", "cd_sweeps", "active_size", "converged",
+        "irls_iterations", "irls_backtracks", "cd_sweeps", "active_size", "converged",
         "cd_converged", "strong_candidates", "strong_excluded",
         "strong_kkt_reentries", "strong_rule_scans", "deviance", "dev.ratio"
       )
