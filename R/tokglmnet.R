@@ -246,19 +246,33 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
       stop("`lambda.min.ratio` must be in (0, 1].", call. = FALSE)
     }
 
-    null_fit <- tokglmnet_cpp(
-      x$index, x$numeric_data, x$cat_data, y, offset, weights,
-      1e30, penalty.factor, isTRUE(intercept), as.numeric(thresh),
-      100L, as.integer(maxit), TRUE, TRUE, TRUE
-    )
-    if (!isTRUE(null_fit$converged[1L])) {
-      warning("The unpenalised null fit did not satisfy the requested convergence tolerance.",
-              call. = FALSE)
+    if (all(penalised)) {
+      null_beta <- numeric(p)
+      null_intercept <- 0
+      if (intercept) {
+        q <- weights / sum(weights)
+        total <- sum(q * y)
+        if (total <= 0) {
+          stop("No finite intercept for all-zero response", call. = FALSE)
+        }
+        null_intercept <- log(total) - log(sum(q * exp(offset)))
+      }
+    } else {
+      null_fit <- tokglmnet_cpp(
+        x$index, x$numeric_data, x$cat_data, y, offset, weights,
+        1e30, penalty.factor, isTRUE(intercept), as.numeric(thresh),
+        100L, as.integer(maxit), TRUE, TRUE, TRUE
+      )
+      if (!isTRUE(null_fit$converged[1L])) {
+        stop("The unpenalised null fit did not converge while computing `lambda_max`.",
+             call. = FALSE)
+      }
+      null_beta <- null_fit$beta[, 1L]
+      null_intercept <- null_fit$a0[1L]
     }
-    null_beta <- null_fit$beta[, 1L]
     score <- hal_token_score_weighted_cpp(
       x$index, x$numeric_data, x$cat_data, y, offset, weights,
-      null_beta, null_fit$a0[1L]
+      null_beta, null_intercept
     )
     lambda_max <- max(abs(score[penalised]) /
                         effective_penalty[penalised]) / alpha

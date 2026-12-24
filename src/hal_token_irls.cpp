@@ -604,11 +604,13 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   std::fill(eta.begin(),eta.end(),raw_intercept);
   for(int i=0;i<n;++i)eta[i]+=offset[i];
   for(int j=0;j<p;++j)if(beta[j]!=0){for(int i:support(j))eta[i]+=beta[j];}
-  double val=0;for(int i=0;i<n;++i){if(!std::isfinite(eta[i])||eta[i]>700)return R_PosInf;
+  // Accumulate in extended precision so summation error does not dominate
+  // the descent test near a stationary point.
+  long double val=0;for(int i=0;i<n;++i){if(!std::isfinite(eta[i])||eta[i]>700)return R_PosInf;
      double m=std::exp(std::max(-745.0,eta[i]));if(fill)mu[i]=m;
      val+=obs_weight[i]*(m-y[i]*eta[i]);}
   for(int j=0;j<p;++j) val+=n*lam*pf[j]*std::abs(beta[j]);
-  return val*inv;
+  return static_cast<double>(val*inv);
   };
  using Clock2=std::chrono::steady_clock;
  auto milliseconds=[](Clock2::time_point start){return std::chrono::duration<double,std::milli>(Clock2::now()-start).count();};
@@ -735,29 +737,51 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
    double objective=likelihood(lam,true);
    const double allowance=64*std::numeric_limits<double>::epsilon()*
      std::max(1.0,std::abs(current));
+   // Judge convergence by the full WLS update. A small step after halving
+   // can otherwise hide a large change in the WLS solution.
+   auto irls_change=[&](){
+    double new_weight_sum=0;
+    for(int i=0;i<n;++i)new_weight_sum+=obs_weight[i]*mu[i];
+    double change=new_weight_sum*inv*(b0-old0)*(b0-old0);
+    for(int j:active_order){
+     const double delta=beta[j]-old[j];
+     change=std::max(change,curvature[j]*delta*delta);
+    }
+    return change;
+   };
+   const double full_step_change=std::isfinite(objective) ? irls_change() : R_PosInf;
    int halvings=0;
    while(!std::isfinite(objective)||objective-current>allowance){
     if(halvings==60)stop("Poisson IRLS step halving could not find a finite descent step");
-    b0=0.5*b0+0.5*old0;
-    for(int j:active_order)beta[j]=0.5*beta[j]+0.5*old[j];
-    objective=likelihood(lam,true);
+    const double next0=0.5*b0+0.5*old0;
+    bool moved=next0!=b0;
+    bool at_old=next0==old0;
+    b0=next0;
+    for(int j:active_order){
+     const double next=0.5*beta[j]+0.5*old[j];
+     moved=moved||next!=beta[j];
+     at_old=at_old&&next==old[j];
+     beta[j]=next;
+    }
     ++halvings;
+    if(!moved||at_old){
+     if(!(full_step_change<convergence_threshold))
+      stop("Poisson IRLS step halving stalled before convergence");
+     b0=old0;
+     for(int j:active_order)beta[j]=old[j];
+     objective=likelihood(lam,true);
+     break;
+    }
+    objective=likelihood(lam,true);
    }
    tm_likelihood+=milliseconds(tic);
    current=objective;
    backtracks[kk]+=halvings;
    iterations[kk]=outer+1;
-   // A reduced step can be small even when far from the WLS solution.
-   if(halvings>0)continue;
-
    // glmnet's IRLS test uses the new intercept weight and the WLS curvature
    // for coefficient changes since setup_wls(). Only after that test passes
    // are excluded strong-rule variables checked and re-entered.
-   double irls_change=0,new_weight_sum=0;
-   for(int i=0;i<n;++i)new_weight_sum+=obs_weight[i]*mu[i];
-   irls_change=new_weight_sum*inv*(b0-old0)*(b0-old0);
-   for(int j:active_order){double d=beta[j]-old[j];irls_change=std::max(irls_change,curvature[j]*d*d);}
-   if(irls_change>=convergence_threshold)continue;
+   if(full_step_change>=convergence_threshold)continue;
 
    tic=Clock2::now();
     std::vector<double> full_signal(n);for(int i=0;i<n;++i)
