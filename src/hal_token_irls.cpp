@@ -13,6 +13,7 @@
 #include <Rcpp.h>
 #include <vector>
 #include <algorithm>
+#include <new>
 #include <unordered_map>
 #include <numeric>
 #include <cmath>
@@ -512,8 +513,19 @@ NumericVector hal_token_score_weighted_cpp(SEXP index, NumericMatrix numeric_dat
 #include <chrono>
 namespace {
 inline double st(double x,double t){return x>t?x-t:(x< -t?x+t:0.0);}
-inline std::vector<int> token_rows(const Prepared& P,const NumericMatrix& x,const IntegerMatrix& cat,int j){
- const auto &tokens=P.tokens[j];const std::vector<int>* base=nullptr;
+struct RowView {
+ const int* first=nullptr;
+ size_t count=0;
+ const int* begin() const { return first; }
+ const int* end() const { return count ? first+count : first; }
+};
+
+inline RowView token_row_view(const Prepared& P, const NumericMatrix& x,
+                             const IntegerMatrix& cat, int j, std::vector<int>& out) {
+ const auto &tokens=P.tokens[j];
+ const std::vector<int>* base=nullptr;
+ const Token* base_token=nullptr;
+ out.clear();
  for(const Token &token:tokens){
   const std::vector<int>* candidate=nullptr;
   if(token.kind==0)candidate=&P.num_sorted[token.var];
@@ -522,11 +534,61 @@ inline std::vector<int> token_rows(const Prepared& P,const NumericMatrix& x,cons
     if(it==P.categories[token.var].end()) return {};
     candidate=&it->second;
    }
-  if(base==nullptr||candidate->size()<base->size())base=candidate;
+  if(base==nullptr||candidate->size()<base->size()){
+   base=candidate;
+   base_token=&token;
+  }
  }
- std::vector<int> out;out.reserve(base->size());
- for(int i:*base){bool ok=true;for(const Token &token:tokens)if(!passes(token,x,cat,i)){ok=false;break;}
-  if(ok)out.push_back(i);}
+ // The numeric row index is descending. Skip the failing suffix while
+ // preserving the original row order and choice of base token.
+ auto end=base->end();
+ if(base_token->kind==0){
+  end=std::partition_point(base->begin(),end,[&](int i){
+   return x(i,base_token->var)>=base_token->cut;
+  });
+ }
+ if(end==base->begin())return {};
+ if(tokens.size()==1)return {base->data(),static_cast<size_t>(end-base->begin())};
+ out.reserve(end-base->begin());
+ auto first=end,last=end;
+ auto scan=[&](auto matches){
+  for(auto it=base->begin();it!=end;++it){
+   if(matches(*it)){
+    if(out.empty())first=it;
+    last=it;
+    out.push_back(*it);
+   }
+  }
+ };
+ if(tokens.size()==3){
+  const size_t base_pos=base_token-tokens.data();
+  const Token& a=tokens[(base_pos+1)%3];
+  const Token& b=tokens[(base_pos+2)%3];
+  // The prepared orders contain only finite numeric values. When both
+  // remaining columns are complete, bind their data once before scanning.
+  if(a.kind==0&&b.kind==0&&P.num_sorted[a.var].size()==static_cast<size_t>(P.n)&&
+     P.num_sorted[b.var].size()==static_cast<size_t>(P.n)){
+   const double* xa=x.begin()+static_cast<size_t>(P.n)*a.var;
+   const double* xb=x.begin()+static_cast<size_t>(P.n)*b.var;
+   scan([&](int i){return xa[i]>=a.cut&&xb[i]>=b.cut;});
+  }else{
+   scan([&](int i){return passes(a,x,cat,i)&&passes(b,x,cat,i);});
+  }
+ }else{
+  scan([&](int i){
+   for(const Token& token:tokens)
+    if(&token!=base_token&&!passes(token,x,cat,i))return false;
+   return true;
+  });
+ }
+ if(out.empty())return {};
+ if(static_cast<size_t>(last-first)+1==out.size())return {&*first,out.size()};
+ return {out.data(),out.size()};
+}
+inline std::vector<int> token_rows(const Prepared& P,const NumericMatrix& x,const IntegerMatrix& cat,int j){
+ std::vector<int> out;
+ const RowView rows=token_row_view(P,x,cat,j,out);
+ if(rows.first&&rows.first!=out.data())out.assign(rows.begin(),rows.end());
  return out;
 }
 }
@@ -571,23 +633,54 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
  std::vector<double> beta(p,0),eta(n),mu(n),r(n),wr(n),zeros(n,0),ones(n,1);
  double b0=intercept?std::log(ys/exposure):0;
  std::vector<std::vector<int>> supports(p);
- std::vector<unsigned char> support_ready(p,0);
+ std::vector<RowView> support_views(p);
  std::vector<int> temporary_support;
- // Exact deterministic active support cache; no user-tuned capacity or eviction.
- long long cached_entries=0,peak_cached_entries=0;
- auto support=[&](int j)->const std::vector<int>&{
-   if(support_ready[j]) {++support_hits; return supports[j];}
+ // Bound retained row IDs independently of basis size. Leave most of the
+ // budget available for coordinates that have actually become nonzero.
+ constexpr size_t cache_limit=256ULL*1024*1024/sizeof(int);
+ constexpr size_t zero_cache_limit=cache_limit/4;
+ size_t cached_entries=0,zero_cached_entries=0,cache_rejections=0;
+ bool cache_allocation_failed=false;
+ temporary_support.reserve(n);
+ auto support=[&](int j)->RowView{
+   if(support_views[j].first) {++support_hits; return support_views[j];}
    auto t0=std::chrono::steady_clock::now();
-   temporary_support=token_rows(*P,numeric_data,cat_data,j);
+   const RowView rows=token_row_view(*P,numeric_data,cat_data,j,temporary_support);
    support_ms+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
-   ++support_builds; support_rows+=temporary_support.size();
-   return temporary_support;
+   ++support_builds; support_rows+=rows.count;
+   return rows;
  };
- auto promote=[&](int j,const std::vector<int>& rows){
-   if(support_ready[j]) return;
-   supports[j]=rows;support_ready[j]=1;
-   cached_entries+=rows.size();
-   peak_cached_entries=std::max(peak_cached_entries,cached_entries);
+ auto promote=[&](int j,RowView rows,bool nonzero){
+   if(support_views[j].first||!rows.first)return;
+   if(rows.first!=temporary_support.data()){
+    // This support is a contiguous range in the immutable row index.
+    support_views[j]=rows;
+    return;
+   }
+   if(cache_allocation_failed || rows.count>cache_limit-cached_entries ||
+      (!nonzero&&rows.count>zero_cache_limit-zero_cached_entries)){
+    ++cache_rejections;
+    return;
+   }
+   std::vector<int> saved;
+   try {
+    saved.assign(rows.begin(),rows.end());
+   } catch(const std::bad_alloc&) {
+    // The row buffer already holds the exact support for this update.
+    cache_allocation_failed=true;
+    ++cache_rejections;
+    return;
+   }
+   const size_t entries=saved.capacity();
+   if(entries>cache_limit-cached_entries ||
+      (!nonzero&&entries>zero_cache_limit-zero_cached_entries)){
+    ++cache_rejections;
+    return;
+   }
+   supports[j].swap(saved);
+   support_views[j]={supports[j].data(),rows.count};
+   cached_entries+=entries;
+   if(!nonzero)zero_cached_entries+=entries;
   };
  auto full_sums=[&](const std::vector<double>& w,const std::vector<double>& s)->List{
   return hal_token_sums_cached_cpp(index,numeric_data,cat_data,wrap(w),wrap(s));};
@@ -651,6 +744,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
  for(int kk=0;kk<lambda.size();++kk){
   auto full_start=Clock2::now();double tm_irls=0,tm_curv=0,tm_grad=0,tm_res=0,tm_checks=0,tm_inactive=0,tm_final_kkt=0,tm_likelihood=0;
   auto support_ms_begin=support_ms;long long builds_begin=support_builds,hits_begin=support_hits,rows_begin=support_rows;long long visits=0,coordinate_rows=0,inactive_scans=0,screening_scans=0;
+  const size_t rejections_begin=cache_rejections;
   const double lam=lambda[kk];bool outer_ok=false,all_inner=true;int total_sweeps=0;double final_kkt=R_PosInf;
   // Sequential strong rule from the previous, fully KKT-checked solution.
   //  |g_j(lambda[k-1])| < pf[j] * (2*lambda[k] - lambda[k-1])
@@ -696,13 +790,12 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
     if(delta!=0){residual_shift-=delta;b0+=delta;}
     return v0*delta*delta;};
    auto update=[&](int j){if(curvature[j]<=std::numeric_limits<double>::epsilon())return 0.0;
-    double raw_g=0;const auto& rows=support(j);++visits;coordinate_rows+=rows.size();for(int i:rows)raw_g+=weighted_mu[i]*r[i];raw_g*=inv;
+    double raw_g=0;const RowView rows=support(j);++visits;coordinate_rows+=rows.count;
+    for(int i:rows)raw_g+=weighted_mu[i]*r[i];raw_g*=inv;
     double xb=base_mean[j],xm=raw_curvature[j];
     double g=raw_g+residual_shift*xm-xb*(residual_sum+residual_shift*v0);
-    // Once a coordinate enters the exact active-set update loop, retain its
-    // support deterministically across sweeps, IRLS iterations and lambdas.
-    promote(j,rows);
     double candidate=st(curvature[j]*beta[j]+g,lam*pf[j])/curvature[j];double delta=candidate-beta[j];
+    promote(j,rows,ever_active[j]||candidate!=0);
     if(delta!=0){for(int i:rows)r[i]-=delta;residual_sum-=delta*xm;residual_shift+=delta*xb;beta[j]=candidate;
      if(!ever_active[j]){ever_active[j]=1;active_order.push_back(j);}}
     return curvature[j]*delta*delta;};
@@ -823,7 +916,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   sweeps[kk]=total_sweeps;active_size[kk]=active;converged[kk]=outer_ok;cd_converged[kk]=all_inner;
   timing(kk,0)=tm_irls;timing(kk,1)=tm_curv;timing(kk,2)=tm_grad;timing(kk,3)=tm_res;timing(kk,4)=tm_checks;timing(kk,5)=milliseconds(full_start);timing(kk,6)=support_ms-support_ms_begin;timing(kk,7)=tm_inactive;timing(kk,8)=tm_final_kkt;timing(kk,9)=tm_likelihood;
   counts(kk,0)=double(support_builds-builds_begin);counts(kk,1)=double(support_hits-hits_begin);counts(kk,2)=double(support_rows-rows_begin);counts(kk,3)=double(visits);counts(kk,4)=double(coordinate_rows);counts(kk,5)=double(inactive_scans);
-  counts(kk,6)=static_cast<double>(peak_cached_entries);counts(kk,7)=0;counts(kk,8)=static_cast<double>(screening_scans);
+  counts(kk,6)=static_cast<double>(cached_entries);counts(kk,7)=static_cast<double>(cache_rejections-rejections_begin);counts(kk,8)=static_cast<double>(screening_scans);
   strong_kkt_reentries[kk]=reentries;
   // Retain gradient only for a KKT-converged preceding lambda. The next
   // strong screen is disabled if this lambda has failed to converge.
