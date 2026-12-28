@@ -1124,7 +1124,7 @@ Learner_hal <- setRefClass(
       )
     },
 
-    hal_prepare_new = function(DT_new, hal_obj) {
+    hal_prepare_new = function(DT_new, hal_obj, columns = NULL) {
       stopifnot(requireNamespace("data.table", quietly = TRUE))
       stopifnot(requireNamespace("Matrix", quietly = TRUE))
 
@@ -1146,6 +1146,10 @@ Learner_hal <- setRefClass(
       colmeta <- hal_obj$meta$per_col
       if (length(colmeta) != length(colnames_tr))
         stop("hal_obj meta mismatch")
+      if (!is.null(columns)) {
+        colnames_tr <- colnames_tr[columns]
+        colmeta <- colmeta[columns]
+      }
 
       # Stable key for numeric cutpoints (must be used consistently)
       key_num <- function(z)
@@ -2289,6 +2293,45 @@ Learner_hal <- setRefClass(
           return(rep(NA_real_, n_expanded))
         }
         return(out)
+      }
+
+      dots <- list(...)
+      cv_model <- inherits(model, "cv.glmnet")
+      poisson_model <- if (cv_model) model$glmnet.fit else model
+      if (identical(.self$backend, "glmnet") &&
+          inherits(poisson_model, "fishnet") &&
+          (length(dots) == 0L || identical(names(dots), "s")) &&
+          (!"s" %in% names(dots) || !is.null(dots$s))) {
+        out <- try({
+          coef_args <- list(object = model, type = "coefficients")
+          if (!is.null(dots$s)) {
+            coef_args$s <- dots$s
+          } else if (cv_model) {
+            coef_args$s <- "lambda.min"
+          } else if (length(model$selected_lambda) == 1L &&
+                     is.finite(model$selected_lambda)) {
+            coef_args$s <- model$selected_lambda
+          }
+          beta <- do.call(stats::predict, coef_args)
+          # A prediction covering several lambdas was rejected by the
+          # original length check. Preserve that behavior.
+          if (ncol(beta) != 1L || nrow(beta) != length(fit_meta$colnames) + 1L) {
+            return(rep(NA_real_, n_expanded))
+          }
+          if (!anyNA(beta) && !any(is.infinite(beta))) {
+            active <- Matrix::which(beta[-1L, , drop = FALSE] != 0)
+            x_active <- .self$hal_prepare_new(pred_grid, fit_meta, active)
+            # Keep the intercept first, as in predict.glmnet().
+            exp(as.numeric(methods::cbind2(1, methods::as(x_active, "dMatrix")) %*%
+              beta[c(1L, active + 1L), , drop = FALSE]))
+          } else {
+            NULL
+          }
+        }, silent = TRUE)
+        if (inherits(out, "try-error")) {
+          return(rep(NA_real_, n_expanded))
+        }
+        if (!is.null(out)) return(out)
       }
 
       X_new <- try(

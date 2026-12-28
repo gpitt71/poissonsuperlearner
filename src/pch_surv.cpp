@@ -41,9 +41,22 @@ NumericVector pch_survival(IntegerVector id,
       }
     }
     if (bad) { S[i] = NA_REAL; cumhaz = NA_REAL; continue; }
+    if (cumhaz == R_PosInf) { S[i] = 0.0; continue; }
     if (!R_finite(cumhaz)) { S[i] = NA_REAL; continue; }
 
-    cumhaz += dti * hsum;
+    if (dti > 0.0) {
+      if (R_finite(hsum)) {
+        cumhaz += dti * hsum;
+      } else {
+        double scale = 0.0;
+        for (int j = 0; j < haz.ncol(); ++j)
+          if (R_finite(haz(i, j))) scale = std::max(scale, haz(i, j));
+        double scaled_sum = 0.0;
+        for (int j = 0; j < haz.ncol(); ++j)
+          if (R_finite(haz(i, j))) scaled_sum += haz(i, j) / scale;
+        cumhaz += (scale * dti) * scaled_sum;
+      }
+    }
     S[i] = std::exp(-cumhaz);
   }
   return S;

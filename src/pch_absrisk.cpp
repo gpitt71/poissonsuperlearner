@@ -57,35 +57,37 @@ NumericVector pch_absolute_risk(IntegerVector id,
       }
     }
     if (bad) { F[i] = NA_REAL; logS = NA_REAL; Fcum = NA_REAL; continue; }
+    if (logS == -INFINITY) { F[i] = Fcum; continue; }
     if (!R_finite(logS)) { F[i] = NA_REAL; continue; }
 
     // Compute increment in a stable way:
     double incr = 0.0;
-    if (dti > 0.0 && hc > 0.0 && hsum > 0.0) {
-      const double hsum_dt = hsum * dti;
-
-      // stable 1 - exp(-x) as -expm1(-x)
-      const double one_minus_e = -std::expm1(-hsum_dt);
-
-      // log of the multiplicative step (excluding S): log(hc/hsum) + log(1 - e^{-hsum*dt})
-      double log_step;
-      if (hsum > 0.0) {
-        // log(hc) - log(hsum) + log(one_minus_e)
-        log_step = std::log(hc) - std::log(hsum) + std::log(one_minus_e);
+    if (dti > 0.0 && hsum > 0.0) {
+      double hsum_dt;
+      double log_hsum;
+      if (R_finite(hsum)) {
+        hsum_dt = hsum * dti;
+        log_hsum = hc > 0.0 ? std::log(hsum) : 0.0;
       } else {
-        log_step = -INFINITY; // unreachable since hsum>0 in this branch
+        // The individual rates are finite. Scale their sum before forming
+        // the integrated hazard and the cause fraction.
+        double scale = 0.0;
+        for (int j = 0; j < haz.ncol(); ++j)
+          if (R_finite(haz(i, j))) scale = std::max(scale, haz(i, j));
+        double scaled_sum = 0.0;
+        for (int j = 0; j < haz.ncol(); ++j)
+          if (R_finite(haz(i, j))) scaled_sum += haz(i, j) / scale;
+        hsum_dt = (scale * dti) * scaled_sum;
+        log_hsum = std::log(scale) + std::log(scaled_sum);
       }
 
-      const double log_incr = logS + log_step;
-
-      // avoid underflow when exponentiating tiny values
-      incr = (log_incr > LOG_DBL_MIN) ? std::exp(log_incr) : 0.0;
-
-      // update survival in log-space
-      logS -= hsum_dt;  // S <- S * exp(-hsum*dt)
-    } else {
-      // zero time or zero hazard or zero hc => no increment, survival unchanged if hsum==0
-      if (hsum > 0.0 && dti > 0.0) logS -= hsum * dti;
+      if (hc > 0.0) {
+        const double one_minus_e = -std::expm1(-hsum_dt);
+        const double log_step = std::log(hc) - log_hsum + std::log(one_minus_e);
+        const double log_incr = logS + log_step;
+        incr = (log_incr > LOG_DBL_MIN) ? std::exp(log_incr) : 0.0;
+      }
+      logS -= hsum_dt;
     }
 
     Fcum += incr;

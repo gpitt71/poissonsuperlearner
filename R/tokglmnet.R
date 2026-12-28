@@ -518,6 +518,9 @@ cv.tokglmnet <- function(x, y, weights = NULL, offset = NULL, lambda = NULL,
       }
     }
     prevalidated[validation, ] <- prediction
+    # Both objects retain the fold's native index. Drop the references before
+    # allocating the next fold's basis so R can reclaim the index.
+    rm(fold_fit, fold_x)
   }
 
   cvraw <- switch(
