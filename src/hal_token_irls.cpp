@@ -635,10 +635,15 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
  std::vector<std::vector<int>> supports(p);
  std::vector<RowView> support_views(p);
  std::vector<int> temporary_support;
- // Bound retained row IDs independently of basis size. Leave most of the
- // budget available for coordinates that have actually become nonzero.
- constexpr size_t cache_limit=256ULL*1024*1024/sizeof(int);
- constexpr size_t zero_cache_limit=cache_limit/4;
+ // Degree-one and degree-two fits depend on reusing the supports of screened
+ // coordinates across sweeps, including coordinates that remain zero.
+ // Keep their original cache admission policy. Limit copied row IDs for
+ // higher-order bases, where the interaction grid can exhaust memory.
+ const bool higher_order=std::any_of(P->group_type.begin(),P->group_type.end(),
+                                    [](int type){return type>=5;});
+ constexpr size_t bounded_entries=256ULL*1024*1024/sizeof(int);
+ const size_t cache_limit=higher_order?bounded_entries:std::numeric_limits<size_t>::max();
+ const size_t zero_cache_limit=higher_order?bounded_entries/4:cache_limit;
  size_t cached_entries=0,zero_cached_entries=0,cache_rejections=0;
  bool cache_allocation_failed=false;
  temporary_support.reserve(n);
