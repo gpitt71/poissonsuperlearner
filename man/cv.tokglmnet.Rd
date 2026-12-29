@@ -21,7 +21,8 @@ cv.tokglmnet(
   relax = FALSE,
   trace.it = 0L,
   control = list(),
-  ...
+  ...,
+  fast_computation = NULL
 )
 }
 \arguments{
@@ -62,6 +63,9 @@ and fold fit; see \code{\link[=tokglmnet]{tokglmnet()}}.}
 
 \item{...}{Arguments passed to \code{\link[=tokglmnet]{tokglmnet()}}, including \code{nlambda},
 \code{lambda.min.ratio}, \code{penalty.factor}, \code{intercept}, \code{thresh}, and \code{maxit}.}
+
+\item{fast_computation}{Support-cache policy used for the full-data fit
+and all folds. See \code{\link[=tokglmnet]{tokglmnet()}}.}
 }
 \value{
 A \code{cv.tokglmnet} object that also inherits from \code{tokglmnet}.

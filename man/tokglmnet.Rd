@@ -18,7 +18,8 @@ tokglmnet(
   standardize = FALSE,
   thresh = 1e-07,
   maxit = 100000L,
-  control = list()
+  control = list(),
+  fast_computation = NULL
 )
 }
 \arguments{
@@ -53,9 +54,18 @@ regularisation path, using glmnet's path-wide convention.}
 
 \item{control}{Optional per-call algorithm controls. The token solver accepts
 \code{fdev}, \code{devmax}, \code{eps}, \code{mnlam}, \code{thresh}, and \code{maxit}.}
+
+\item{fast_computation}{Support-cache policy. \code{TRUE} retains more supports
+for reuse. \code{FALSE} limits copied row IDs to 256 MiB per solver call,
+including up to 64 MiB for coordinates that have never become nonzero.
+\code{NULL} defaults to
+\code{TRUE} for maximum interaction degrees 1 through 3 and \code{FALSE} for degree
+4 and above. Explicit values are honored at every degree. For wide
+degree-3 bases under a memory limit, consider \code{FALSE}.}
 }
 \value{
-A \code{tokglmnet} fit containing coefficient and diagnostic paths.
+A \code{tokglmnet} fit containing coefficient and diagnostic paths and
+the logical \code{fast_computation} setting used for the fit.
 }
 \description{
 \code{tokglmnet()} implements a specialised glmnet-style Poisson path solver.

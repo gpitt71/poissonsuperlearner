@@ -96,6 +96,10 @@ columns receive the same L1 penalty as all other HAL basis columns.
 The default preserves the original HAL behavior. Set this to \code{TRUE}
 when comparing against a backend, such as PICASSO, that cannot exempt
 individual columns from penalization.}
+\item{\code{fast_computation}}{Support-cache policy for \code{backend = "tokglmnet"}.
+With \code{NULL}, degrees 1 through 3 use the faster cache and degrees 4
+and above use the bounded cache. Explicit values are honored at every
+degree. See \code{\link[=tokglmnet]{tokglmnet()}}.}
 \item{\code{fit_arguments}}{Additional arguments forwarded to the selected
 backend fitter (e.g. \code{nfolds}).}
 }

@@ -17,6 +17,7 @@
 tokglmnet_basis <- function(data, vars, max_degree = 2L,
                             num_knots = c(10L, 5L)) {
   out <- hal3_tokens(data, vars, max_degree, num_knots)
+  out$max_degree <- max_degree
   class(out) <- c("tokglmnet_basis", "hal_token_basis")
   out
 }

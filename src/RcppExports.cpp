@@ -234,8 +234,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // tokglmnet_cpp
-List tokglmnet_cpp(SEXP index, NumericMatrix numeric_data, IntegerMatrix cat_data, NumericVector y, NumericVector offset, NumericVector weights, NumericVector lambda, NumericVector penalty_factor, bool intercept, double tol, int maxit_irls, int maxit_cd, bool active_set, bool rescale_penalty_factor, bool strong_rules);
-RcppExport SEXP _poissonsuperlearner_tokglmnet_cpp(SEXP indexSEXP, SEXP numeric_dataSEXP, SEXP cat_dataSEXP, SEXP ySEXP, SEXP offsetSEXP, SEXP weightsSEXP, SEXP lambdaSEXP, SEXP penalty_factorSEXP, SEXP interceptSEXP, SEXP tolSEXP, SEXP maxit_irlsSEXP, SEXP maxit_cdSEXP, SEXP active_setSEXP, SEXP rescale_penalty_factorSEXP, SEXP strong_rulesSEXP) {
+List tokglmnet_cpp(SEXP index, NumericMatrix numeric_data, IntegerMatrix cat_data, NumericVector y, NumericVector offset, NumericVector weights, NumericVector lambda, NumericVector penalty_factor, bool intercept, double tol, int maxit_irls, int maxit_cd, bool active_set, bool rescale_penalty_factor, bool strong_rules, Nullable<LogicalVector> fast_computation);
+RcppExport SEXP _poissonsuperlearner_tokglmnet_cpp(SEXP indexSEXP, SEXP numeric_dataSEXP, SEXP cat_dataSEXP, SEXP ySEXP, SEXP offsetSEXP, SEXP weightsSEXP, SEXP lambdaSEXP, SEXP penalty_factorSEXP, SEXP interceptSEXP, SEXP tolSEXP, SEXP maxit_irlsSEXP, SEXP maxit_cdSEXP, SEXP active_setSEXP, SEXP rescale_penalty_factorSEXP, SEXP strong_rulesSEXP, SEXP fast_computationSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -254,7 +254,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type active_set(active_setSEXP);
     Rcpp::traits::input_parameter< bool >::type rescale_penalty_factor(rescale_penalty_factorSEXP);
     Rcpp::traits::input_parameter< bool >::type strong_rules(strong_rulesSEXP);
-    rcpp_result_gen = Rcpp::wrap(tokglmnet_cpp(index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept, tol, maxit_irls, maxit_cd, active_set, rescale_penalty_factor, strong_rules));
+    Rcpp::traits::input_parameter< Nullable<LogicalVector> >::type fast_computation(fast_computationSEXP);
+    rcpp_result_gen = Rcpp::wrap(tokglmnet_cpp(index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept, tol, maxit_irls, maxit_cd, active_set, rescale_penalty_factor, strong_rules, fast_computation));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -416,7 +417,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_poissonsuperlearner_hal_token_sums_cached_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_sums_cached_cpp, 5},
     {"_poissonsuperlearner_hal_token_score_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_score_cpp, 7},
     {"_poissonsuperlearner_hal_token_score_weighted_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_score_weighted_cpp, 8},
-    {"_poissonsuperlearner_tokglmnet_cpp", (DL_FUNC) &_poissonsuperlearner_tokglmnet_cpp, 15},
+    {"_poissonsuperlearner_tokglmnet_cpp", (DL_FUNC) &_poissonsuperlearner_tokglmnet_cpp, 16},
     {"_poissonsuperlearner_hal_token_irls_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_irls_cpp, 14},
     {"_poissonsuperlearner_hal_token_gradient_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_gradient_cpp, 13},
     {"_poissonsuperlearner_hal_token_sgd_cpp", (DL_FUNC) &_poissonsuperlearner_hal_token_sgd_cpp, 21},

@@ -61,8 +61,8 @@ hal_token_score_weighted_cpp <- function(index, numeric_data, cat_data, y, offse
     .Call(`_poissonsuperlearner_hal_token_score_weighted_cpp`, index, numeric_data, cat_data, y, offset, weights, beta, intercept)
 }
 
-tokglmnet_cpp <- function(index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept = TRUE, tol = 1e-8, maxit_irls = 100L, maxit_cd = 10000L, active_set = TRUE, rescale_penalty_factor = TRUE, strong_rules = TRUE) {
-    .Call(`_poissonsuperlearner_tokglmnet_cpp`, index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept, tol, maxit_irls, maxit_cd, active_set, rescale_penalty_factor, strong_rules)
+tokglmnet_cpp <- function(index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept = TRUE, tol = 1e-8, maxit_irls = 100L, maxit_cd = 10000L, active_set = TRUE, rescale_penalty_factor = TRUE, strong_rules = TRUE, fast_computation = NULL) {
+    .Call(`_poissonsuperlearner_tokglmnet_cpp`, index, numeric_data, cat_data, y, offset, weights, lambda, penalty_factor, intercept, tol, maxit_irls, maxit_cd, active_set, rescale_penalty_factor, strong_rules, fast_computation)
 }
 
 hal_token_irls_cpp <- function(index, numeric_data, cat_data, y, offset, lambda, penalty_factor, intercept = TRUE, tol = 1e-8, maxit_irls = 100L, maxit_cd = 10000L, active_set = TRUE, rescale_penalty_factor = TRUE, strong_rules = TRUE) {

@@ -774,6 +774,10 @@ Learner_glmnet <- setRefClass(
 #'     The default preserves the original HAL behavior. Set this to `TRUE`
 #'     when comparing against a backend, such as PICASSO, that cannot exempt
 #'     individual columns from penalization.}
+#'   \item{`fast_computation`}{Support-cache policy for `backend = "tokglmnet"`.
+#'     With `NULL`, degrees 1 through 3 use the faster cache and degrees 4
+#'     and above use the bounded cache. Explicit values are honored at every
+#'     degree. See [tokglmnet()].}
 #'   \item{`fit_arguments`}{Additional arguments forwarded to the selected
 #'     backend fitter (e.g. `nfolds`).}
 #' }
@@ -839,7 +843,7 @@ Learner_hal <- setRefClass(
                           penalize_node_main_effects = FALSE,
                           num_knots = c(10L, 5L),
                           backend = c("glmnet", "tokglmnet", "hal9001", "picasso"),
-                          ...) {
+                          ..., fast_computation = NULL) {
 
       backend_use <- match.arg(backend)
 
@@ -927,6 +931,14 @@ Learner_hal <- setRefClass(
       )
 
       .self$fit_arguments <- list(...)
+
+      if (identical(backend_use, "tokglmnet")) {
+        .self$fit_arguments[["fast_computation"]] <-
+          .tokglmnet_fast_computation(fast_computation, max_degree_use)
+      } else if (!is.null(fast_computation)) {
+        stop("`fast_computation` is available only for backend = 'tokglmnet'.",
+             call. = FALSE)
+      }
 
       .self$fit_arguments[["family"]] <- "poisson"
       .self$fit_arguments[["intercept"]] <- .self$intercept

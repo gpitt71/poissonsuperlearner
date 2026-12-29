@@ -12,6 +12,20 @@
   invisible(x)
 }
 
+.tokglmnet_fast_computation <- function(fast_computation, max_degree) {
+  if (is.null(fast_computation)) return(max_degree <= 3L)
+  if (!is.logical(fast_computation) || length(fast_computation) != 1L ||
+      is.na(fast_computation)) {
+    stop("`fast_computation` must be TRUE, FALSE, or NULL.", call. = FALSE)
+  }
+  fast_computation
+}
+
+.tokglmnet_basis_degree <- function(x) {
+  if (!is.null(x$max_degree)) return(x$max_degree)
+  max(diff(x$token_offsets))
+}
+
 .tokglmnet_lambda_index <- function(object, s = NULL) {
   if (is.character(s)) {
     if (length(s) != 1L || !s %in% c("lambda.min", "lambda.1se")) {
@@ -139,16 +153,28 @@
 #'   regularisation path, using glmnet's path-wide convention.
 #' @param control Optional per-call algorithm controls. The token solver accepts
 #'   `fdev`, `devmax`, `eps`, `mnlam`, `thresh`, and `maxit`.
-#' @return A `tokglmnet` fit containing coefficient and diagnostic paths.
+#' @param fast_computation Support-cache policy. `TRUE` retains more supports
+#'   for reuse. `FALSE` limits copied row IDs to 256 MiB per solver call,
+#'   including up to 64 MiB for coordinates that have never become nonzero.
+#'   `NULL` defaults to
+#'   `TRUE` for maximum interaction degrees 1 through 3 and `FALSE` for degree
+#'   4 and above. Explicit values are honored at every degree. For wide
+#'   degree-3 bases under a memory limit, consider `FALSE`.
+#' @return A `tokglmnet` fit containing coefficient and diagnostic paths and
+#'   the logical `fast_computation` setting used for the fit.
 #' @export
 tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
                       lambda = NULL, nlambda = 100L,
                       lambda.min.ratio = NULL, penalty.factor = NULL,
                       intercept = TRUE, standardize = FALSE,
-                      thresh = 1e-7, maxit = 100000L, control = list()) {
+                      thresh = 1e-7, maxit = 100000L, control = list(),
+                      fast_computation = NULL) {
   thresh_was_supplied <- !missing(thresh)
   maxit_was_supplied <- !missing(maxit)
   .tokglmnet_check_basis(x)
+  fast_computation <- .tokglmnet_fast_computation(
+    fast_computation, .tokglmnet_basis_degree(x)
+  )
   n <- nrow(x$numeric_data)
   p <- x$ncol
   y <- as.numeric(y)
@@ -261,7 +287,8 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
       null_fit <- tokglmnet_cpp(
         x$index, x$numeric_data, x$cat_data, y, offset, weights,
         1e30, penalty.factor, isTRUE(intercept), as.numeric(thresh),
-        100L, as.integer(maxit), TRUE, TRUE, TRUE
+        100L, as.integer(maxit), TRUE, TRUE, TRUE,
+        fast_computation = fast_computation
       )
       if (!isTRUE(null_fit$converged[1L])) {
         stop("The unpenalised null fit did not converge while computing `lambda_max`.",
@@ -301,7 +328,8 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
   fit <- tokglmnet_cpp(
     x$index, x$numeric_data, x$cat_data, y, offset, weights,
     lambda, penalty.factor, isTRUE(intercept), as.numeric(thresh),
-    100L, as.integer(maxit), TRUE, TRUE, TRUE
+    100L, as.integer(maxit), TRUE, TRUE, TRUE,
+    fast_computation = fast_computation
   )
   n_fitted <- as.integer(fit$n_fitted)
   if (n_fitted < 1L) {
@@ -404,6 +432,8 @@ tokglmnet <- function(x, y, offset, weights = NULL, alpha = 1,
 #' @param trace.it Print fold progress when positive.
 #' @param control Per-call token-solver controls forwarded to every full-data
 #'   and fold fit; see [tokglmnet()].
+#' @param fast_computation Support-cache policy used for the full-data fit
+#'   and all folds. See [tokglmnet()].
 #' @param ... Arguments passed to [tokglmnet()], including `nlambda`,
 #'   `lambda.min.ratio`, `penalty.factor`, `intercept`, `thresh`, and `maxit`.
 #' @return A `cv.tokglmnet` object that also inherits from `tokglmnet`.
@@ -414,8 +444,12 @@ cv.tokglmnet <- function(x, y, weights = NULL, offset = NULL, lambda = NULL,
                          alignment = c("lambda", "fraction"), grouped = TRUE,
                          keep = FALSE, parallel = FALSE,
                          gamma = c(0, 0.25, 0.5, 0.75, 1), relax = FALSE,
-                         trace.it = 0L, control = list(), ...) {
+                         trace.it = 0L, control = list(), ...,
+                         fast_computation = NULL) {
   .tokglmnet_check_basis(x)
+  fast_computation <- .tokglmnet_fast_computation(
+    fast_computation, .tokglmnet_basis_degree(x)
+  )
   type.measure <- match.arg(type.measure)
   if (identical(type.measure, "default")) type.measure <- "deviance"
   alignment <- match.arg(alignment)
@@ -475,6 +509,7 @@ cv.tokglmnet <- function(x, y, weights = NULL, offset = NULL, lambda = NULL,
 
   fit_arguments <- list(...)
   fit_arguments$control <- control
+  fit_arguments$fast_computation <- fast_computation
   full <- do.call(tokglmnet, c(list(
     x = x, y = y, offset = offset, weights = weights, lambda = lambda
   ), fit_arguments))

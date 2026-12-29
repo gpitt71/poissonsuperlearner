@@ -599,7 +599,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   NumericVector lambda,NumericVector penalty_factor,
   bool intercept=true,double tol=1e-8,int maxit_irls=100,int maxit_cd=10000,
   bool active_set=true,bool rescale_penalty_factor=true,
-  bool strong_rules=true){
+  bool strong_rules=true,Nullable<LogicalVector> fast_computation=R_NilValue){
  XPtr<Prepared> P(index);const int n=P->n,p=P->p;
  if(n<1||p<1||numeric_data.nrow()!=n||cat_data.nrow()!=n||y.size()!=n||
     offset.size()!=n||weights.size()!=n||penalty_factor.size()!=p||lambda.size()<1)
@@ -635,15 +635,20 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
  std::vector<std::vector<int>> supports(p);
  std::vector<RowView> support_views(p);
  std::vector<int> temporary_support;
- // Degree-one and degree-two fits depend on reusing the supports of screened
- // coordinates across sweeps, including coordinates that remain zero.
- // Keep their original cache admission policy. Limit copied row IDs for
- // higher-order bases, where the interaction grid can exhaust memory.
- const bool higher_order=std::any_of(P->group_type.begin(),P->group_type.end(),
-                                    [](int type){return type>=5;});
+ // Public fits pass a resolved policy. Keep the existing default for legacy
+ // native callers, where group types 5 and 6 denote degree three and above.
+ bool fast;
+ if(fast_computation.isNull()){
+  fast=std::none_of(P->group_type.begin(),P->group_type.end(),
+                    [](int type){return type>=5;});
+ }else{
+  LogicalVector mode(fast_computation.get());
+  if(mode.size()!=1||mode[0]==NA_LOGICAL)stop("Invalid fast_computation setting");
+  fast=mode[0]==TRUE;
+ }
  constexpr size_t bounded_entries=256ULL*1024*1024/sizeof(int);
- const size_t cache_limit=higher_order?bounded_entries:std::numeric_limits<size_t>::max();
- const size_t zero_cache_limit=higher_order?bounded_entries/4:cache_limit;
+ const size_t cache_limit=fast?std::numeric_limits<size_t>::max():bounded_entries;
+ const size_t zero_cache_limit=fast?cache_limit:bounded_entries/4;
  size_t cached_entries=0,zero_cached_entries=0,cache_rejections=0;
  bool cache_allocation_failed=false;
  temporary_support.reserve(n);
@@ -936,7 +941,7 @@ List tokglmnet_cpp(SEXP index,NumericMatrix numeric_data,IntegerMatrix cat_data,
   _["n_fitted"]=fitted_count,_["npasses"]=global_passes,
   _["jerr"]=failed_index ? -failed_index : 0,
   _["null_deviance_half"]=null_dev_half,
-  _["convergence_threshold"]=convergence_threshold);
+  _["convergence_threshold"]=convergence_threshold,_["fast_computation"]=fast);
 }
 
 // Backwards-compatible entry point used by the recovered experimental fitter.
